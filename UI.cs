@@ -65,6 +65,7 @@ public partial class View {
     void Show(string id,bool show){Find<FrameworkElement>(id).Visibility=show?Visibility.Visible:Visibility.Collapsed;}
     static Brush Color(string code){return (Brush)new BrushConverter().ConvertFromString(code);}
     public void Tell(string message,bool warning=false){
+        savedNotice=false;
         Show("Status",!String.IsNullOrWhiteSpace(message));Txt("Status").Text=message;Txt("Status").ToolTip=message;
         Txt("Status").Foreground=Color(warning?"#A13F23":"#536C7F");
     }
@@ -90,14 +91,13 @@ public partial class View {
     Options options;
     Action approved;
     bool requireDelete,requireCheck;
-    readonly string[] names={"磁盘检查","WinDirStat",null,"操作记录","设置","更新日志"};
-    readonly string[] icons={"\uE9D9","\uE9F9","","\uE81C","\uE713","\uE8A5"};
+    readonly string[] names={"磁盘检查","WinDirStat","空间排行","操作记录","设置","更新日志"};
+    readonly string[] icons={"\uE9D9","\uE9F9","\uE9D2","\uE81C","\uE713","\uE8A5"};
     Button[] nav=new Button[6];
     public View(bool checkLayout=false){
         Root=Layout();table=Find<DataGrid>("Table");
         options=checkLayout?new Options():Jobs.Settings;
         for(int i=0;i<names.Length;i++){
-            if(names[i]==null)continue;
             int index=i;
             var panel=new StackPanel{Orientation=Orientation.Horizontal};
             panel.Children.Add(new TextBlock{Text=icons[i],FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=16,Margin=new Thickness(0,0,12,0),VerticalAlignment=VerticalAlignment.Center});
@@ -120,8 +120,8 @@ public partial class View {
         WireFolders();
         WireShell();
         WireFilters();
-        WireReview();WireStorage();
-        FillSettings();
+        WireReview();WireStorage();WireUsage();
+        FillSettings();WireSettingsGuard();
         Combo("Drive").ItemsSource=DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed&&d.IsReady).Select(d=>d.Name.Substring(0,2)).ToList();
         Combo("Drive").SelectionChanged+=(s,e)=>Disk();
         Combo("Drive").SelectedIndex=0;
@@ -161,6 +161,10 @@ public partial class View {
         table.SelectionChanged+=(s,e)=>{if(page==1)Counts();};
         Btn("Update").Click+=(s,e)=>Updates();
         Btn("Cancel").Click+=(s,e)=>CloseSheet();
+        Btn("Discard").Click+=(s,e)=>{
+            if(discardChanges==null)return;
+            var discard=discardChanges;CloseSheet();discard();
+        };
         Btn("OK").Click+=(s,e)=>{
             if(approved==null || !CanApprove() || pickingFolder)return;
             if(scanPrompt){
@@ -179,7 +183,7 @@ public partial class View {
         h.Columns.Add(Column("时间","Time",174));
         h.Columns.Add(Column("操作","Action",125));
         h.Columns.Add(Column("详情","Detail",-1));
-        if(!checkLayout)Navigate(options.Landing==3?3:options.Landing==1?1:0);
+        if(!checkLayout)Navigate(InitialPage());
     }
     void Disk(){
         try{
@@ -194,11 +198,11 @@ public partial class View {
         }catch{Txt("Space").Text="暂不可用";}
     }
     void FillSettings(){
-        Combo("Landing").SelectedIndex=options.Landing==3?2:options.Landing==1?1:0;Combo("Density").SelectedIndex=options.Density;Combo("SearchDefault").SelectedIndex=options.SearchDefault;
+        Combo("Landing").SelectedIndex=InitialPage();Combo("Density").SelectedIndex=options.Density;Combo("SearchDefault").SelectedIndex=options.SearchDefault;
         table.RowHeight=options.Density==1?49:64;
         Txt("RuleSummary").Text=(Scanner.Rules(options).Count+(options.LinkedTemps?1:0))+" 条规则已开启    ·    定期检查"+(options.Period==0?"未开启":"  "+Schedule.Description(options));
         Check("Temp").IsChecked=options.Temp;Check("Dumps").IsChecked=options.Dumps;Check("Shaders").IsChecked=options.Shaders;
-        Box("Ignore").Text=(options.Ignore??"").Replace("\n","\r\n");
+        Box("Ignore").Text=IgnoreLines(options.Ignore).Replace("\n","\r\n");
         Box("ReportRoot").Text=options.ReportRoot;Check("LinkedTemps").IsChecked=options.LinkedTemps;
         Combo("Period").SelectedIndex=options.Period;Combo("Week").SelectedIndex=options.Day;Combo("Hour").SelectedIndex=options.Hour;
         Txt("PlanLabel").Text=Schedule.Description(options);Btn("Plan").ToolTip="定期检查  ·  "+Txt("PlanLabel").Text;
@@ -221,19 +225,27 @@ public partial class View {
         Txt("Label"+n).Text=label;Txt("Value"+n).Text=value;
         Txt("Note"+n).Text=note;Txt("Note"+n).ToolTip=note;
     }
-    public void Navigate(int which){
+    public void Navigate(int which){Navigate(which,null,null);}
+    void Navigate(int which,Stack<int> from,Stack<int> to){
         if(approved!=null || which<0 || which>=nav.Length || nav[which]==null)return;
-        if(!traveling && page>=0 && page!=which){undo.Push(page);redo.Clear();}
+        if(page!=which && PromptUnsaved(()=>Navigate(which,from,to)))return;
+        // Commit history only after the user has chosen to leave.
+        if(from!=null){from.Pop();to.Push(page);}
+        else if(page>=0 && page!=which){undo.Push(page);redo.Clear();}
+        if(page!=which)navigationRevision++;
         if(page>=0 && page<2 && (displayed!=null||filterPending))RememberFilters();
         ++loadGeneration;
-        page=which;NavState();
+        page=which;NavState();RefreshUnsaved();
         for(int i=0;i<nav.Length;i++)if(nav[i]!=null){
             nav[i].Background=Color(i==which?"#D7ECE6":"Transparent");nav[i].Foreground=Color(i==which?"#006B58":"#4E6371");
         }
-        Tell("");Txt("Heading").Text=names[page];Txt("Subtitle").ToolTip=null;Show("Subtitle",page<2||page==3);
+        Tell("");Txt("Heading").Text=names[page];Txt("Subtitle").ToolTip=null;Show("Subtitle",page<=3);
         Show("Files",page<2);Show("Activity",page==3);Show("Preferences",page==4);
-        Show("Import",page==1);Show("Releases",page==5);Show("Go",true);
-        Btn("Go").Content=new[]{"立即检查","扫描目录","","刷新记录","保存设置","检查更新"}[page];
+        Show("Import",page==1||page==2);Show("Releases",page==5);Show("Go",true);
+        Show("UsagePage",page==2);Show("SwapReport",page==1||page==2);
+        Btn("SwapReport").Content=page==1?"空间排行":"文件清单";
+        Btn("Go").Content=new[]{"立即检查","扫描目录","扫描目录","刷新记录","保存设置","检查更新"}[page];
+        if(page==2){LoadFiles(1);return;}
         if(page==4){
             SetTab(tab);return;
         }
@@ -258,7 +270,8 @@ public partial class View {
         memory[0]=memory[1]=null;
     }
     async void LoadFiles(int id){
-        int generation=++loadGeneration;
+        int generation=++loadGeneration,originPage=page;
+        bool chart=originPage==2;
         try{
             long stamp=SnapshotTime(id);
             Snapshot data=memory[id];
@@ -272,18 +285,19 @@ public partial class View {
                     return value;
                 };
                 if(stamp!=0 && new FileInfo(path).Length>65536){
-                    BindFiles(id,new Snapshot(),true);
+                    if(chart)BindUsage(null,true);else BindFiles(id,new Snapshot(),true);
                     data=await Task.Run(read);
-                    if(generation!=loadGeneration||id!=page)return;
+                    if(generation!=loadGeneration||originPage!=page)return;
                     if(stamp!=SnapshotTime(id)){LoadFiles(id);return;}
-                    RememberFilters();
+                    if(!chart)RememberFilters();
                 }else data=read();
                 memory[id]=data;savedTime[id]=stamp;
                 RestoreReviews(data.Items);
             }
-            BindFiles(id,data,false);
+            if(chart)BindUsage(data);else BindFiles(id,data,false);
         }catch(Exception ex){
             if(generation!=loadGeneration)return;
+            if(chart){BindUsage(null,false,ex.GetBaseException().Message);return;}
             BindFiles(id,new Snapshot(),true);Txt("EmptyTitle").Text="清单读取失败";Txt("EmptyTip").Text="请重新检查或扫描目录。";
             Tell(ex.GetBaseException().Message,true);
         }
@@ -334,6 +348,7 @@ public partial class View {
         Show("Shade",false);Show("InputRow",false);Show("BrowseScan",false);FolderError("");
         Show("Disposition",false);Show("ReviewOptions",false);
         approved=null;scanPrompt=false;conflictShown=false;
+        discardChanges=null;Show("Discard",false);
         Check("Acknowledge").IsChecked=false;requireDelete=false;requireCheck=false;
         Root.Children[0].IsEnabled=true;Root.Children[1].IsEnabled=true;
     }
@@ -382,6 +397,7 @@ public partial class View {
     async void Work(string name,Func<CancellationToken,Action<string>,string> job,bool cancellable=true,Action completed=null){
         if(Blocked(name))return;
         taskName=name;cancel=cancellable?new CancellationTokenSource():null;
+        if(name=="迁移数据"){Find<Border>("StorageEditor").IsEnabled=false;RefreshUnsaved();}
         var token=cancel==null?CancellationToken.None:cancel.Token;
         Tell("");Show("TaskBar",true);Show("StopTask",cancellable);
         Txt("TaskTitle").Text="正在"+name;Txt("TaskText").Text="可继续浏览其他页面";
@@ -398,19 +414,20 @@ public partial class View {
         finally{
             if(conflictShown)CloseSheet();
             ticker.Stop();if(cancel!=null)cancel.Dispose();cancel=null;taskName=null;Show("TaskBar",false);
+            if(name=="迁移数据"){Find<Border>("StorageEditor").IsEnabled=true;RefreshUnsaved();}
         }
         if(!String.IsNullOrEmpty(msg))Tell(msg,failed);
         if(!failed && !stopped && completed!=null)completed();
     }
     void RefreshReport(){
         memory[1]=null;savedTime[1]=-1;
-        if(page==1){if(displayed!=null)RememberFilters();LoadFiles(1);}
+        if(page==1||page==2){if(page==1&&displayed!=null)RememberFilters();LoadFiles(1);}
         else if(page==3)Find<DataGrid>("History").ItemsSource=Store.Read<List<Record>>(Store.FileOf("history.json"));
     }
     void ReloadResults(){
         if(page<2&&displayed!=null)RememberFilters();
         Invalidate();
-        if(page<2)LoadFiles(page);
+        if(page<=2)LoadFiles(page==2?1:page);
         else if(page==3)Find<DataGrid>("History").ItemsSource=Store.Read<List<Record>>(Store.FileOf("history.json"));
     }
     void Go(){
@@ -419,15 +436,15 @@ public partial class View {
                 var data=Jobs.Run(false,token,send);
                 return data.Warning!=""?data.Warning:"检查完成，共 "+data.Seen.ToString("N0")+" 个文件，找到 "+data.Matched.ToString("N0")+" 项候选。";
             },true,ReloadResults);
-        }else if(page==1){
+        }else if(page==1||page==2){
             if(Blocked("扫描新目录"))return;
             Ask("扫描目录","选择文件夹或输入本机路径。只用于本次分析，不会更改定期检查设置。","开始分析",()=>{
                 string path=Box("Input").Text.Trim().Trim('"');
                 Work("分析目录",(token,send)=>{Jobs.Analyze(path,false,token,send);return "目录分析完成，已生成本机清理建议。";},true,RefreshReport);
-            },null,options.ReportRoot??"");
+            },null,page==2&&Advice.Live(ranked)?ranked.Origin:options.ReportRoot??"");
             SheetStyle("WinDirStat","\uE8B7");
         }else if(page==5)Updates();
-        else if(page==4){try{Save();}catch(Exception ex){Tell("未保存。"+ex.GetBaseException().Message,true);}}
+        else if(page==4)TrySave();
         else Navigate(page);
     }
     void Import(){

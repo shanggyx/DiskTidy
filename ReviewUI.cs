@@ -23,7 +23,7 @@ public partial class View {
         catch{preference=new AiPreferences();Txt("ProviderState").Text="AI 设置损坏，请检查 ai.json。";}
         Combo("Provider").ItemsSource=Ai.Names;
         Combo("ReviewProvider").ItemsSource=Ai.Names;
-        Combo("Provider").SelectionChanged+=(s,e)=>EditService(Combo("Provider").SelectedIndex);
+        Combo("Provider").SelectionChanged+=(s,e)=>SelectService(Combo("Provider").SelectedIndex);
         Combo("ReviewProvider").SelectionChanged+=(s,e)=>ReviewInfo();
         Btn("DefaultModel").Click+=(s,e)=>{Box("ModelId").Text=Ai.Defaults[editing];Show("ModelChoices",false);};
         Btn("RefreshModels").Click+=(s,e)=>RefreshModels();
@@ -67,17 +67,49 @@ public partial class View {
         Txt("CatalogState").Foreground=Color(warning?"#A34229":"#627687");
         Btn("OpenModels").ToolTip=list==null?"获取模型列表":"搜索并选择模型";
     }
-    void EditService(int id){
-        if(id<0)return;
+    bool SecretEdited(){
+        if(editing<0||editing>=3)return false;
+        using(var password=Find<PasswordBox>("ApiKey").SecurePassword)
+            return password.Length>0 || Check("ClearSecret").IsChecked==true;
+    }
+    IEnumerable<int> ChangedProfiles(){
+        for(int i=0;i<preference.Profiles.Length;i++){
+            var p=preference.Profiles[i];
+            var model=i==editing?Box("ModelId").Text:draftModels[i];
+            var path=i==editing?Box("CliPath").Text:draftPrograms[i];
+            if((model!=null && model!=(String.IsNullOrEmpty(p.Model)?Ai.Defaults[i]:p.Model)) ||
+                (i>=3 && path!=null && path!=(p.ProgramPath??"")) || (i==editing && SecretEdited()))yield return i;
+        }
+    }
+    void SelectService(int id){
+        if(writingEditor||id<0||id==editing)return;
+        if(!SecretEdited()){EditService(id);return;}
+        // A password is never kept in a cross-service draft.
+        writingEditor=true;
+        try{Combo("Provider").SelectedIndex=editing;}finally{writingEditor=false;}
+        AskToSave("切换服务前保存更改？",Ai.Names[editing]+" 的密钥设置已更改，放弃后将清除这次输入。","保存并切换",
+            ()=>{if(TrySave())Combo("Provider").SelectedIndex=id;},
+            ()=>{ReloadService(editing);Combo("Provider").SelectedIndex=id;});
+    }
+    void ReloadService(int id){
+        draftModels[id]=draftPrograms[id]=null;
+        EditService(id,false);
+    }
+    void ResetAIEditor(){
+        Array.Clear(draftModels,0,draftModels.Length);
+        Array.Clear(draftPrograms,0,draftPrograms.Length);
+        EditService(preference.Current,false);
+    }
+    void EditService(int id,bool remember=true){
         if(listing!=null)listing.Cancel();
-        bool hadSecret=Find<PasswordBox>("ApiKey").SecurePassword.Length>0;
-        if(editing>=0){
-            if(hadSecret||Check("ClearSecret").IsChecked==true)catalog[editing]=null;
+        if(SecretEdited())catalog[editing]=null;
+        if(remember&&editing>=0){
             draftModels[editing]=Box("ModelId").Text;
             draftPrograms[editing]=Box("CliPath").Text;
         }
         editing=id;writingEditor=true;
         try{
+            Combo("Provider").SelectedIndex=id;
             var p=preference.Profiles[id];
             bool api=id<3;
             Show("KeyPanel",api);Show("ProgramPanel",!api);Show("ModelChoices",false);
@@ -95,7 +127,7 @@ public partial class View {
             Txt("ProviderState").Text=Ai.State(id,p);
             ModelCount();
         }finally{writingEditor=false;}
-        if(hadSecret)Tell("切换服务后已清除未保存的密钥输入。");
+        RefreshUnsaved();
     }
     AiProfile DraftService(int id){
         var p=new AiProfile{Secret=preference.Profiles[id].Secret,ProgramPath=Box("CliPath").Text.Trim().Trim('"')};
@@ -151,17 +183,24 @@ public partial class View {
             cts.Dispose();
         }
     }
-    void SaveAI(){
+    void SaveAI(bool leaving){
         var next=AiPreferences.Read();
-        int id=editing;
-        var p=DraftService(id);
-        string model=Box("ModelId").Text.Trim();
-        p.Model=model==Ai.Defaults[id]?"":model;
-        Ai.Model(id,p);
-        if(id>=3&&p.ProgramPath!=""&&Agents.Find(id,p)==null)throw new IOException("找不到对应的命令行程序，请检查路径和文件名。");
-        next.Profiles[id]=p;next.Current=id;next.Save();preference=next;
-        EditService(id);if(model=="")Box("ModelId").Text=Ai.Defaults[id];
-        Tell("已保存 "+Ai.Names[id]+" 设置。");
+        // Explicit Save applies the current service. The leave prompt names each edited service.
+        var ids=leaving?ChangedProfiles().Concat(new[]{editing}).Distinct().ToArray():new[]{editing};
+        foreach(int id in ids){
+            var p=id==editing?DraftService(id):next.Profiles[id];
+            string model=(id==editing?Box("ModelId").Text:draftModels[id]).Trim();
+            p.Model=model==Ai.Defaults[id]?"":model;
+            if(id!=editing && id>=3)p.ProgramPath=(draftPrograms[id]??"").Trim().Trim('"');
+            try{
+                Ai.Model(id,p);
+                if(id>=3&&p.ProgramPath!=""&&Agents.Find(id,p)==null)throw new IOException("找不到对应的命令行程序，请检查路径和文件名。");
+            }catch(IOException ex){throw new IOException(Ai.Names[id]+"  "+ex.Message);}
+            next.Profiles[id]=p;
+        }
+        next.Current=editing;next.Save();preference=next;
+        if(leaving)ResetAIEditor();else ReloadService(editing);
+        Tell("已保存 "+Ai.Names[editing]+" 设置。");
     }
     void RestoreReviews(IEnumerable<Entry> entries){
         if(reviews.Count==0)return;

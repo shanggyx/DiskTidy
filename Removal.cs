@@ -104,7 +104,9 @@ public static class FileActions {
         string p=Store.FileOf(name);if(!File.Exists(p))return;
         var snapshot=Store.Read<Snapshot>(p);
         var removed=snapshot.Items.Where(e=>done.Contains(e.Full)).ToList();
-        if(removed.Count==0)return;
+        bool changed=snapshot.Usage!=null && Advice.Live(snapshot) && done.Any(path=>Store.Under(path,snapshot.Origin));
+        if(removed.Count==0&&!changed)return;
+        if(changed){snapshot.Usage=null;snapshot.UsageOutdated=true;}
         snapshot.Items.RemoveAll(e=>done.Contains(e.Full));
         snapshot.Matched=snapshot.Items.Count;
         snapshot.Total=snapshot.Items.Sum(e=>e.Bytes);

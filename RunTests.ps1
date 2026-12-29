@@ -7,12 +7,12 @@ $qa="$base\QA"
 if (!(Test-Path -LiteralPath "$base\Build") -or !(Test-Path -LiteralPath $qa)){throw '请先运行 Build.ps1。'}
 $env:TEMP=$env:TMP="$base\Build"
 $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
-& "$fx\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /define:QA /codepage:65001 /out:"$qa\checks.exe" Core.cs Advice.cs Removal.cs Recycling.cs Storage.cs Reports.cs Schedule.cs Checks.cs
+& "$fx\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /define:QA /codepage:65001 /out:"$qa\checks.exe" Core.cs Space.cs Advice.cs Removal.cs Recycling.cs Storage.cs Reports.cs Schedule.cs Checks.cs
 if($LASTEXITCODE -ne 0){throw 'compile failure'}
 $proc=Start-Process -FilePath "$qa\checks.exe" -WindowStyle Hidden -PassThru -Wait
 Get-Content -LiteralPath "$qa\checks.txt"
 if($proc.ExitCode -ne 0){throw 'checks failed'}
-& "$fx\csc.exe" /nologo /platform:x64 /optimize+ /codepage:65001 /target:winexe /define:QA "/r:$fx\System.Runtime.Serialization.dll" "/r:$fx\Microsoft.CSharp.dll" "/r:$fx\System.Security.dll" "/r:$fx\System.Web.Extensions.dll" "/out:$qa\advice-checks.exe" Core.cs Advice.cs AI.cs Agents.cs Models.cs AiChecks.cs
+& "$fx\csc.exe" /nologo /platform:x64 /optimize+ /codepage:65001 /target:winexe /define:QA "/r:$fx\System.Runtime.Serialization.dll" "/r:$fx\Microsoft.CSharp.dll" "/r:$fx\System.Security.dll" "/r:$fx\System.Web.Extensions.dll" "/out:$qa\advice-checks.exe" Core.cs Space.cs Advice.cs AI.cs Agents.cs Models.cs AiChecks.cs
 if($LASTEXITCODE -ne 0){throw 'AI 测试程序编译失败'}
 $test=Start-Process -FilePath "$qa\advice-checks.exe" -WindowStyle Hidden -WorkingDirectory $qa -Wait -PassThru
 Get-Content -LiteralPath "$qa\ai-offline.txt" -Encoding UTF8

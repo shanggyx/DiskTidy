@@ -112,6 +112,10 @@ public static class UiTests {
         if(target.Text!=before||original!=Store.Data)throw new Exception("storage picker cancel");
         PickInPrivateWindow(w,view,"BrowseData",false);
         if(!String.Equals(target.Text,path,StringComparison.OrdinalIgnoreCase)||original!=Store.Data)throw new Exception("storage picker");
+        view.Navigate(1);
+        if(!view.Find<Button>("Discard").IsVisible)throw new Exception("missing storage prompt");
+        Click(view,"Discard");
+        if(target.Text!=original||Store.Data!=original)throw new Exception("discard switched directories");
         File.AppendAllText(log,"PASS data directory picker opens, cancel keeps text, choice requires separate migration.\n");
     }
     static void LiveFileTest(View v,string log){
@@ -159,6 +163,7 @@ public static class UiTests {
                 }
                 VerifyHit(w,top,290,1,12);
                 File.AppendAllText(log,"PASS 64 DIP, draggable caption, buttons, resize area\n");
+                CheckNavigationFocus(view,log);
                 CheckFolders(w,view,log);LiveFileTest(view,log);
                 Click(view,"Maximize");
                 if(w.WindowState!=WindowState.Maximized)throw new Exception("maximize");
@@ -167,10 +172,22 @@ public static class UiTests {
                 Click(view,"Maximize");if(w.WindowState!=WindowState.Normal)throw new Exception("restore");
                 Click(view,"Minimize");if(w.WindowState!=WindowState.Minimized)throw new Exception("minimize");
                 w.WindowState=WindowState.Normal;
-                Click(view,"CloseApp");if(w.IsVisible)throw new Exception("close");
-                File.AppendAllText(log,"PASS maximize, restore, minimize, close\n");
+                view.Navigate(4);Click(view,"GeneralTab");
+                var density=view.Find<ComboBox>("Density");
+                density.SelectedIndex=1;
+                Click(view,"CloseApp");
+                if(!w.IsVisible||!view.Find<Button>("Discard").IsVisible||Jobs.Settings.Density!=0)
+                    throw new Exception("close without confirmation");
+                var escape=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(w),0,System.Windows.Input.Key.Escape){RoutedEvent=UIElement.PreviewKeyDownEvent};
+                view.Root.RaiseEvent(escape);
+                if(!escape.Handled||!w.IsVisible||density.SelectedIndex!=1||view.Find<Border>("Shade").IsVisible)
+                    throw new Exception("escape did not keep editing");
+                w.Close();Click(view,"OK");
+                if(w.IsVisible||Jobs.Settings.Density!=1)throw new Exception("save and close");
+                File.AppendAllText(log,"PASS maximize, restore, minimize, close prompt, routed Escape, system close, save and close\n");
                 code=0;
-            }catch(Exception err){File.AppendAllText(log,err.ToString());w.Close();}
+            }catch(Exception err){File.AppendAllText(log,err.ToString());app.Shutdown(1);}
         }));
         app.Run(w);return code;
     }
@@ -194,6 +211,181 @@ public static class UiTests {
         }
         if(view.Busy)throw new Exception(name+" timeout");
     }
+    static void CheckNavigationFocus(View view,string log){
+        var ring=(Style)view.Root.Resources["focusRing"];
+        var buttons=view.Find<StackPanel>("Nav").Children.Cast<Button>().Concat(
+            view.Find<StackPanel>("FooterNav").Children.Cast<Button>()).Concat(new[]{view.Find<Button>("Plan")}).ToArray();
+        if(buttons.Length!=7 || buttons.Any(b=>!b.IsTabStop||!b.Focusable||b.FocusVisualStyle!=ring))
+            throw new Exception("sidebar keyboard navigation or focus style");
+        var chrome=new Control{Style=ring};chrome.ApplyTemplate();
+        var border=VisualTreeHelper.GetChild(chrome,0) as Border;
+        if(border==null||border.CornerRadius.TopLeft<5||border.BorderThickness.Left<1||border.BorderBrush.ToString()!="#FF098573")
+            throw new Exception("dotted or missing keyboard focus");
+        if(!buttons[0].Focus()||!buttons[0].MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next))||
+            !buttons[1].IsKeyboardFocused)throw new Exception("tab order on isolated desktop");
+        buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!view.HistoryKey(System.Windows.Input.ModifierKeys.Alt,System.Windows.Input.Key.Left)||
+            view.Find<TextBlock>("Heading").Text!="磁盘检查"||
+            !view.HistoryKey(System.Windows.Input.ModifierKeys.Alt,System.Windows.Input.Key.Right)||
+            view.Find<TextBlock>("Heading").Text!="WinDirStat")throw new Exception("Alt history shortcut");
+        File.AppendAllText(log,"PASS solid rounded focus on every side button, tab traversal and Alt history command on the private desktop\n");
+    }
+    static void TestRankings(string log){
+        var previous=Jobs.Report;
+        var v=new View();
+        v.Navigate(1);Click(v,"SwapReport");
+        var list=v.Find<ListBox>("Ranking");
+        if(list.Items.Count!=8||v.Find<ComboBox>("UsageMode").IsEnabled||
+            !v.Find<TextBlock>("UsageHint").Text.Contains("旧版报告"))throw new Exception("legacy report mislabeled");
+        Click(v,"RankFolders");
+        if(list.Items.Count!=0||v.Find<StackPanel>("UsageEmpty").Visibility!=Visibility.Visible)throw new Exception("estimated old folders");
+        Click(v,"UsageRefresh");
+        if(v.Find<TextBox>("Input").Text!=previous.Origin)throw new Exception("missing scan root in legacy refresh");
+        Click(v,"Cancel");
+        var report=new Snapshot{Origin=@"F:\示例资料",Time="2026-12-29  09:00",AllDates=true};
+        var build=new SpaceBuilder(report.Origin);
+        string[] examples={@"影像\拍摄原片\展览记录 · 4K.mov",@"备份\工作区备份.7z",@"项目\工作目录\开发环境.vhdx",
+            @"影像\导出\海岸线剪辑.mp4",@"模型\图像标注\weights.bin",@"下载\系统镜像.iso",@"素材\音效库.zip",@"影像\拍摄原片\航拍素材.mp4",
+            @"备份\项目归档.tar",@"下载\驱动程序.exe",@"项目\参考文档\设计手册.pdf",@"相册\旅行\照片合集.zip",@"归档\封面.tiff"};
+        long[] mb={14092,11368,8790,7500,6080,5120,4618,3100,2520,1280,771,624,203};
+        for(int i=0;i<examples.Length;i++){
+            string full=report.Origin+"\\"+examples[i];
+            long size=mb[i]*1048576L;
+            build.Add(full,i==2?57042534400L:size,size.ToString(),"0x0");
+            report.Add(new Entry{Full=full,Bytes=i==2?57042534400L:size,Kind=Path.GetExtension(full),Ticks=DateTime.UtcNow.Ticks});
+        }
+        for(int i=0;i<2180;i++)
+            build.Add(report.Origin+@"\项目\工作目录\缓存\片段"+i+".bin",740000,"741376","0x0");
+        report.Usage=build.Finish(System.Threading.CancellationToken.None);
+        report.Seen=report.Usage.FileCount;report.Sort();
+        Store.Write(Store.FileOf("report.json"),report);
+        try{
+            var view=new View();
+            view.Navigate(1);view.Find<TextBox>("Search").Text="封面";
+            Click(view,"SwapReport");
+            list=view.Find<ListBox>("Ranking");
+            if(list.Items.Count!=10||((RankingRow)list.Items[0]).Name!="展览记录 · 4K.mov"||!((RankingRow)list.Items[0]).Share.EndsWith("%"))
+                throw new Exception("physical ranking or inherited list filter");
+            Render(view.Root,"rank-files",1536,824);Render(view.Root,"rank-files-small",960,635);
+            list.SelectedIndex=0;
+            if(!view.Find<Button>("CopyRanked").IsEnabled||!((RankingRow)list.SelectedItem).Detail.Contains(report.Origin))
+                throw new Exception("ranking path or copy");
+            view.Find<ComboBox>("UsageLimit").SelectedIndex=0;
+            if(list.Items.Count!=5||list.SelectedItem!=null)throw new Exception("Top 5");
+            view.Find<ComboBox>("UsageMode").SelectedIndex=1;
+            if(((RankingRow)list.Items[0]).Name!="开发环境.vhdx")throw new Exception("logical order");
+            view.Find<ComboBox>("UsageMode").SelectedIndex=0;
+            view.Find<ComboBox>("UsageLimit").SelectedIndex=1;
+            Click(view,"RankFolders");
+            if(list.Items.Count!=10 || ((RankingRow)list.Items[0]).Name!="影像" ||
+                list.Items.Cast<RankingRow>().Any(r=>r.Share.Contains("%")||r.Full==report.Origin))throw new Exception("folder overlap");
+            Render(view.Root,"rank-folders",1536,824);Render(view.Root,"rank-folders-wide",1920,1030);Render(view.Root,"rank-folders-small",960,635);
+            view.Find<CheckBox>("TopLevelOnly").IsChecked=true;
+            if(list.Items.Cast<RankingRow>().Any(r=>r.Parent!=report.Origin||!r.Share.EndsWith("%")))throw new Exception("disjoint folder scope");
+            Render(view.Root,"rank-level",1152,735);
+            Click(view,"SwapReport");
+            if(view.Find<TextBox>("Search").Text!="封面"||view.Find<DataGrid>("Table").Items.Count!=1)throw new Exception("chart reset file filters");
+            view.Navigate(4);view.Find<ComboBox>("Landing").SelectedIndex=2;view.Navigate(2);Click(view,"OK");
+            var again=new View();
+            if(again.Find<TextBlock>("Heading").Text!="空间排行"||again.Find<ListBox>("Ranking").Items.Count!=10)
+                throw new Exception("ranking start page");
+            again.Navigate(4);again.Find<ComboBox>("Landing").SelectedIndex=0;Click(again,"Go");
+            File.AppendAllText(log,"PASS legacy scan refresh, all-files chart, physical vs logical order, K, folder overlap, top-level shares, preserved search, ranking startup\n");
+        }finally{Store.Write(Store.FileOf("report.json"),previous);}
+    }
+    static void TestUnsaved(string log){
+        var v=new View();
+        var density=v.Find<ComboBox>("Density");
+        var table=v.Find<DataGrid>("Table");
+        Func<string> heading=()=>v.Find<TextBlock>("Heading").Text;
+        Func<bool> pending=()=>v.Find<TextBlock>("Unsaved").Visibility==Visibility.Visible;
+        Func<bool> prompt=()=>v.Find<Border>("Shade").Visibility==Visibility.Visible &&
+            v.Find<Button>("Discard").Visibility==Visibility.Visible;
+        Action<string> click=id=>Click(v,id);
+        v.Navigate(4);
+        if(pending()||density.SelectedIndex!=0||table.RowHeight!=64)throw new Exception("clean standard state");
+        density.SelectedIndex=1;
+        if(!pending())throw new Exception("missing dirty indicator");
+        v.Navigate(0);
+        if(!prompt()||heading()!="设置"||Jobs.Settings.Density!=0||table.RowHeight!=64||
+           !v.Find<TextBlock>("ConfirmText").Text.Contains("从「标准」改为「紧凑」"))throw new Exception("unguarded density departure");
+        Render(v.Root,"unsaved-desk",1920,1030);Render(v.Root,"unsaved",1536,824);Render(v.Root,"unsaved-small",960,635);
+        click("Cancel");click("GeneralTab");v.Navigate(4);
+        if(prompt()||density.SelectedIndex!=1||!pending()||heading()!="设置")throw new Exception("cancel lost draft");
+        density.SelectedIndex=0;
+        if(pending())throw new Exception("reverted value still dirty");
+        v.Navigate(1);
+        if(prompt()||heading()!="WinDirStat")throw new Exception("prompt after revert");
+        v.Navigate(4);density.SelectedIndex=1;v.Navigate(0);click("Discard");v.Navigate(4);
+        if(pending()||density.SelectedIndex!=0||table.RowHeight!=64||Jobs.Settings.Density!=0)
+            throw new Exception("unsaved compact choice leaked");
+        density.SelectedIndex=1;click("Back");click("Cancel");
+        if(heading()!="设置"||v.Find<Button>("Forward").IsEnabled)throw new Exception("cancel consumed history");
+        click("Back");click("OK");
+        if(heading()!="磁盘检查"||table.RowHeight!=49||Jobs.Settings.Density!=1||pending())throw new Exception("back/save");
+        Render(v.Root,"compact-saved",1152,735);
+        var compact=(DataGridRow)table.ItemContainerGenerator.ContainerFromIndex(0);
+        double measured=compact.ActualHeight;
+        if(Math.Abs(measured-49)>1 || new View().Find<DataGrid>("Table").RowHeight!=49)
+            throw new Exception("rendered compact height or restart "+measured);
+        v.Navigate(1);if(table.RowHeight!=49)throw new Exception("compact report");
+        v.Navigate(4);v.Navigate(5);click("Back");density.SelectedIndex=0;
+        if(!v.HistoryKey(System.Windows.Input.ModifierKeys.Alt,System.Windows.Input.Key.Right)||!prompt())throw new Exception("Alt forward guard");
+        click("Cancel");click("Forward");click("Discard");
+        if(heading()!="更新日志"||density.SelectedIndex!=1||table.RowHeight!=49)throw new Exception("forward/discard");
+        click("Back");density.SelectedIndex=0;click("Plan");
+        if(!prompt())throw new Exception("plan shortcut skipped prompt");
+        click("OK");
+        if(v.Find<StackPanel>("RulesPanel").Visibility!=Visibility.Visible||pending()||Jobs.Settings.Density!=0)
+            throw new Exception("plan shortcut/save");
+        v.Find<CheckBox>("Shaders").IsChecked=true;
+        v.Find<TextBox>("Ignore").Text="bad-relative-path";
+        click("EngineTab");click("OK");
+        if(prompt()||!pending()||v.Find<StackPanel>("RulesPanel").Visibility!=Visibility.Visible||
+            v.Find<TextBox>("Ignore").Text!="bad-relative-path"||Jobs.Settings.Shaders||
+            !v.Find<TextBlock>("Status").Text.Contains("未保存"))throw new Exception("failed save lost rules draft");
+        click("EngineTab");click("Discard");
+        if(pending()||v.Find<CheckBox>("Shaders").IsChecked==true||v.Find<TextBox>("Ignore").Text!="")
+            throw new Exception("rules revert");
+        v.Find<TextBox>("ReportRoot").Text="not-a-directory";
+        click("Back");click("OK");
+        if(!pending()||heading()!="设置"||v.Find<TextBox>("ReportRoot").Text!="not-a-directory")throw new Exception("path error navigated");
+        click("Back");click("Discard");
+        if(heading()!="WinDirStat"||v.Find<TextBox>("ReportRoot").Text!=""||table.RowHeight!=64)
+            throw new Exception("history after failed save");
+        Render(v.Root,"standard-saved",1152,735);
+        var standard=(DataGridRow)table.ItemContainerGenerator.ContainerFromIndex(0);
+        if(Math.Abs(standard.ActualHeight-64)>1)throw new Exception("standard row height");
+        File.AppendAllText(log,"PASS unsaved density cancel, revert, discard, back/forward, save, restart, displayed row heights "+standard.ActualHeight+" / "+measured+", plan shortcut, invalid rules and path keep draft and history\n");
+        v.Navigate(4);click("AITab");
+        var model=v.Find<TextBox>("ModelId");var provider=v.Find<ComboBox>("Provider");
+        var key=v.Find<PasswordBox>("ApiKey");
+        key.Password="dummy-qa-value";provider.SelectedIndex=1;
+        if(!prompt()||provider.SelectedIndex!=0||v.Find<TextBlock>("ConfirmText").Text.Contains("dummy-qa-value"))
+            throw new Exception("secret prompt");
+        click("Cancel");
+        if(key.SecurePassword.Length==0||!pending())throw new Exception("secret lost after cancel");
+        provider.SelectedIndex=1;click("Discard");
+        if(provider.SelectedIndex!=1||key.SecurePassword.Length!=0)throw new Exception("secret discard");
+        model.Text="demo-model";provider.SelectedIndex=0;
+        click("AboutTab");click("Discard");click("AITab");provider.SelectedIndex=1;
+        if(model.Text!=Ai.Defaults[1])throw new Exception("stale background profile");
+        model.Text="demo-gemini";provider.SelectedIndex=0;model.Text="invalid id";
+        click("AboutTab");click("OK");
+        if(!pending()||AiPreferences.Read().Profiles[1].Model!=""||model.Text!="invalid id")
+            throw new Exception("partial AI save");
+        model.Text="demo-openai";click("AboutTab");
+        if(!v.Find<TextBlock>("ConfirmText").Text.Contains("Gemini API"))throw new Exception("hidden draft not listed");
+        click("OK");
+        var saved=AiPreferences.Read();
+        if(saved.Profiles[1].Model!="demo-gemini"||saved.Profiles[0].Model!="demo-openai"||pending())throw new Exception("combined AI save");
+        click("AITab");click("DefaultModel");provider.SelectedIndex=1;click("DefaultModel");provider.SelectedIndex=0;
+        click("GeneralTab");click("OK");v.Navigate(1);click("Go");
+        if(v.Find<Button>("Discard").Visibility!=Visibility.Collapsed || (string)v.Find<Button>("Cancel").Content!="取消")
+            throw new Exception("stale discard button");
+        click("Cancel");
+        File.AppendAllText(log,"PASS unsaved AI profile drafts, provider switch with credential, error keeps unsaved changes, explicit save, no stale dialog actions\n");
+    }
     static void WhileBusy(View v,string log){
         v.Navigate(1);v.HoldJob();
         Action<string> click=id=>{
@@ -212,7 +404,13 @@ public static class UiTests {
         Render(v.Root,"working-settings",1150,770);
         click("RulesTab");click("Go");
         if(v.Find<Border>("Shade").Visibility!=Visibility.Visible)throw new Exception("conflicting rule write");
-        click("Cancel");v.Navigate(3);v.Navigate(5);click("Back");click("Back");click("Forward");
+        click("Cancel");v.Find<CheckBox>("Shaders").IsChecked=true;
+        v.Navigate(3);click("OK");
+        if(!v.Find<TextBlock>("ConfirmTitle").Text.Contains("分析目录")||v.Find<Button>("Discard").Visibility==Visibility.Visible)
+            throw new Exception("save conflict should block navigation");
+        click("Cancel");
+        if(v.Find<TextBlock>("Heading").Text!="设置"||v.Find<CheckBox>("Shaders").IsChecked!=true)throw new Exception("busy draft lost");
+        v.Navigate(3);click("Discard");v.Navigate(5);click("Back");click("Back");click("Forward");
         if(v.Find<TextBlock>("Heading").Text!="操作记录")throw new Exception("busy travel");
         v.Navigate(1);click("Import");
         if(!v.Find<TextBlock>("ConfirmTitle").Text.Contains("分析目录"))throw new Exception("conflict dialog");
@@ -309,7 +507,14 @@ public static class UiTests {
         if(Store.Data!=start||Directory.Exists(target)||v.Find<Border>("Shade").Visibility!=Visibility.Visible)throw new Exception("premature move "+v.Find<TextBlock>("Status").Text);
         Render(v.Root,"storage-confirm",1140,755);
         Click(v,"Cancel");if(Directory.Exists(target))throw new Exception("migration created dir on cancel");
-        Click(v,"MoveData");Click(v,"OK");
+        v.Navigate(3);Click(v,"OK");
+        if(v.Find<Button>("Discard").Visibility!=Visibility.Collapsed||!v.Find<TextBlock>("ConfirmTitle").Text.Contains("确认迁移")||
+            Store.Data!=start||Directory.Exists(target))throw new Exception("leave bypassed migration confirmation");
+        Click(v,"Cancel");
+        if(v.Find<TextBox>("DataPath").Text!=target||v.Find<TextBlock>("Heading").Text!="设置")throw new Exception("lost pending location");
+        v.Navigate(3);Click(v,"OK");Click(v,"OK");
+        if(v.Find<TextBlock>("Heading").Text!="操作记录")throw new Exception("did not leave after migration");
+        v.Navigate(4);
         if(!Storage.Same(Store.Data,target)||!File.Exists(Store.FileOf("ai.json"))||Jobs.Report.Items.Count==0)throw new Exception("migration did not copy reports");
         Storage.Select();
         Click(v,"ResetData");
@@ -582,9 +787,10 @@ public static class UiTests {
                 Render(view.Root,key+"-wide",1920,1030);Render(view.Root,key+"-small",960,635);
             }
         }
+        TestUnsaved(log);TestRankings(log);
         WhileBusy(view,log);TestModels(view,log);ReviewTest(view,log);TestLocation(view,log);
         Click(view,"GeneralTab");
-        view.Find<ComboBox>("Landing").SelectedIndex=2;
+        view.Find<ComboBox>("Landing").SelectedIndex=3;
         view.Find<ComboBox>("Density").SelectedIndex=1;
         view.Find<ComboBox>("SearchDefault").SelectedIndex=1;
         Click(view,"Go");
@@ -596,7 +802,7 @@ public static class UiTests {
         if(view.Find<StackPanel>("RulesPanel").Visibility!=Visibility.Visible)throw new Exception("rule shortcut");
         File.AppendAllText(log,"PASS shell navigation, 6 settings sections, restart preferences, release history, update check\n");
         File.AppendAllText(log,"task state "+Schedule.State()+"\n");
-        File.AppendAllText(log,"PASS 5 pages, select, confirmation, cancel and filter\n");
+        File.AppendAllText(log,"PASS 6 pages, select, confirmation, cancel and filter\n");
         foreach(int period in new[]{1,2}){
             var o=new Options{Period=period,Day=5,Hour=20};
             string xml=Schedule.Preview(o);

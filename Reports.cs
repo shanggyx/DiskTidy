@@ -28,8 +28,16 @@ public static class Reports {
         }
         return pos<9?null:fields;
     }
-    public static Snapshot ReadCsv(string path,CancellationToken token,Action<string> status,Action<string,long,long> onTemp=null){
+    static readonly char[] InvalidPath=Path.GetInvalidPathChars();
+    static bool LocalName(string path){
+        return path.Length>=3 && path.Length<=32767 && Char.IsLetter(path[0]) && path[1]==':' && path[2]=='\\' &&
+            path.IndexOfAny(InvalidPath)<0 && path.IndexOf(':',2)<0 && path.IndexOf('/')<0 &&
+            !path.Contains("\\..\\") && !path.Contains("\\.\\") && !path.Contains("\\\\");
+    }
+    public static Snapshot ReadCsv(string path,CancellationToken token,Action<string> status,Action<string,long,long> onTemp=null,string scope=null){
         var report=new Snapshot{Imported=true,Origin=Path.GetFileName(path),Time=File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm:ss")};
+        var usage=new SpaceBuilder(scope);
+        string prefix=scope==null?null:scope.TrimEnd('\\')+"\\";
         int rows=0,typed=0;
         using(var reader=new StreamReader(path,new UTF8Encoding(false,true),true,131072)){
             var header=Split(reader.ReadLine()??"");
@@ -42,13 +50,21 @@ public static class Reports {
                 if(c==null || !c[7].StartsWith("0x") || !UInt32.TryParse(c[7].Substring(2),NumberStyles.HexNumber,CultureInfo.InvariantCulture,out flags) ||
                    !long.TryParse(c[3],NumberStyles.None,CultureInfo.InvariantCulture,out size) || size<0){report.Skipped++;continue;}
                 typed++;
-                if((flags&0xFF)!=8)continue;
+                uint type=flags&0xFF;
+                if(type!=8){
+                    if(scope==null && (type==4||type==2) && LocalName(c[0]))
+                        usage.IncludeScope(c[0].Length>3?c[0].TrimEnd('\\'):c[0]);
+                    continue;
+                }
+                if(!LocalName(c[0]) || c[0].EndsWith("\\",StringComparison.Ordinal) ||
+                    (prefix!=null && !c[0].StartsWith(prefix,StringComparison.OrdinalIgnoreCase))){report.Skipped++;continue;}
+                // Include every file before applying the list's 1 MiB review threshold.
+                usage.Add(c[0],size,c[4],c[8]);
                 report.Seen++;
                 bool temp=onTemp!=null && (c[0].EndsWith(".tmp",StringComparison.OrdinalIgnoreCase)||c[0].EndsWith(".temp",StringComparison.OrdinalIgnoreCase));
                 if(!temp && size<1024*1024)continue;
                 DateTime time;
-                if(c[0].Length<4 || c[0][1]!=':' || c[0][2]!='\\' || c[0].IndexOfAny(Path.GetInvalidPathChars())>=0 ||
-                    !DateTime.TryParseExact(c[6],"yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time)){
+                if(!DateTime.TryParseExact(c[6],"yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time)){
                     report.Skipped++;continue;
                 }
                 if(temp)onTemp(c[0],size,time.Ticks);
@@ -58,6 +74,7 @@ public static class Reports {
             }
         }
         if(typed==0)throw new InvalidDataException("没有可识别的 WinDirStat 数据行。");
+        report.Usage=usage.Finish(token);
         report.Sort();report.AllDates=true;return report;
     }
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
@@ -136,7 +153,7 @@ public static class Reports {
         try{
             status("WinDirStat  ·  正在后台分析 "+root);
             Export(p,root,token);
-            var r=ReadCsv(p,token,status,onTemp);
+            var r=ReadCsv(p,token,status,onTemp,root);
             r.Origin=root;r.Imported=false;
             return r;
         }finally{if(File.Exists(p))File.Delete(p);}

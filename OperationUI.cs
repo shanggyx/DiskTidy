@@ -29,7 +29,10 @@ public partial class View {
                     return "已忽略 "+chosen.Count+" 个文件。";
                 }
             },false,()=>{
-                options=updated;Box("Ignore").Text=updated.Ignore.Replace("\n","\r\n");ReloadResults();
+                bool editingIgnore=IgnoreLines(Box("Ignore").Text)!=IgnoreLines(options.Ignore);
+                options=updated;
+                if(!editingIgnore)Box("Ignore").Text=IgnoreLines(updated.Ignore).Replace("\n","\r\n");
+                RefreshUnsaved();ReloadResults();
             });
         },chosen.Select(e=>e.Full).ToArray());
         SheetStyle("检查规则","\uE8D0");

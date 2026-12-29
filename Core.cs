@@ -14,7 +14,6 @@ public class Options {
     public bool Temp = true, Dumps = true, Shaders = false, LinkedTemps = false;
     public string ReportRoot = "", Ignore = "";
     public void Validate() {
-        if(Landing==2)Landing=0;
         if(Landing<0 || Landing>3 || Density<0 || Density>1 || SearchDefault<0 || SearchDefault>1)throw new IOException("请检查常规设置。");
         if (Hour<0 || Hour>23 || Day<0 || Day>6 || Period<0 || Period>2)
             throw new Exception("请检查计划时间。");
@@ -46,7 +45,8 @@ public partial class Entry {
     public string When {get{return Ticks==0?"—":new DateTime(Ticks,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");}}
 }
 public class Snapshot {
-    public bool Imported;
+    public bool Imported,UsageOutdated;
+    public SpaceIndex Usage;
     public string Time="", Origin="", Warning="";
     public long Seen, Skipped, Total, Matched;
     public List<Entry> Items=new List<Entry>();

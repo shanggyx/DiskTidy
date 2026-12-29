@@ -171,8 +171,9 @@ public partial class View {
                visible.Count.ToString("N0")+(page==0?" 个文件":" 项 ≥ 1 MB"));
         bool any=all.Count>0;
         Show("Empty",visible.Count==0);
-        Txt("EmptyTitle").Text=any?"没有匹配结果":page==0?"暂无待复核文件":"还没有分析结果";
-        Txt("EmptyTip").Text=any?"切换建议分类，或在「筛选」中重置条件":page==0?"点击「立即检查」扫描全部日期":"点击「扫描目录」或导入已有 CSV";
+        bool onlySmall=page==1 && !any && displayed!=null && displayed.Usage!=null && displayed.Usage.FileCount>0;
+        Txt("EmptyTitle").Text=onlySmall?"没有达到 1 MB 的文件":any?"没有匹配结果":page==0?"暂无待复核文件":"还没有分析结果";
+        Txt("EmptyTip").Text=onlySmall?"「空间排行」可查看全部文件和文件夹的占用":any?"切换建议分类，或在「筛选」中重置条件":page==0?"点击「立即检查」扫描全部日期":"点击「扫描目录」或导入已有 CSV";
         Counts();
     }
 }

@@ -20,6 +20,77 @@ class Checks {
         File.SetCreationTimeUtc(p,DateTime.UtcNow.AddDays(-age));
         File.SetLastWriteTimeUtc(p,DateTime.UtcNow.AddDays(-age));
     }
+    static void TestSpace(string work){
+        const string header="Name,Files,Folders,Logical Size,Physical Size,Attributes,Last Change,WinDirStat Attributes,Index";
+        string file=Path.Combine(work,"ranking.csv");
+        string data=header+"\n"+
+            "\"F:\\Demo\",5,3,123456789,987654321,,2026-11-08T10:00:00Z,0x30000004,0x0\n"+
+            "\"F:\\Demo\\A\",3,1,999,999,,2026-11-08T10:00:00Z,0x20000004,0x1\n"+
+            "\"F:\\Demo\\A\\Nested\\tiny,1.bin\",0,0,610000,614400,A,2026-11-08T10:00:00Z,0x20000008,0x01\n"+
+            "\"F:\\Demo\\A\\Nested\\tiny2.bin\",0,0,715000,716800,A,2026-11-08T10:00:00Z,0x20000008,0x02\n"+
+            "\"F:\\Demo\\A\\tiny3.bin\",0,0,320000,323584,A,2026-11-08T10:00:00Z,0x20000008,0x03\n"+
+            "\"F:\\Demo\\B\\alias.bin\",0,0,610000,614400,A,2026-11-08T10:00:00Z,0x20000008,0x01\n"+
+            "\"F:\\Demo\\packed.zip\",0,0,2097152,4096,A,2026-11-08T10:00:00Z,0x20000008,0x04\n";
+        File.WriteAllText(file,data,Encoding.UTF8);
+        var s=Reports.ReadCsv(file,CancellationToken.None,Log);
+        var ix=s.Usage;
+        Assert(s.Imported&&s.Matched==1&&ix.FileCount==5&&ix.FolderCount==3&&ix.Shared==1&&ix.Root==@"F:\Demo",
+            "whole report counted, quoted file, root excluded, 1 MiB threshold only applies to review list");
+        Assert(ix.Physical.Total==1658880 && ix.Logical.Total==4352152 &&
+            ix.Physical.Files.First().Full.EndsWith("tiny2.bin") && ix.Logical.Files.First().Full.EndsWith("packed.zip"),
+            "physical and logical orders, hard link counted once, folder summary rows not added");
+        Assert(ix.Physical.Folders.First().Full==@"F:\Demo\A" && ix.Physical.Folders[0].Bytes==1654784 &&
+            ix.Physical.Folders[1].Bytes==1331200 && ix.Physical.Folders[0].Files==3 &&
+            ix.Logical.Children.Count==2 && ix.Logical.Children.Sum(e=>e.Bytes)==2255000 &&
+            ix.Physical.Children.Sum(e=>e.Bytes)==1654784,"recursive small files, children are disjoint, no root files added twice");
+        var liveRoot=Path.Combine(work,"scope");
+        var copy=new Snapshot{Time=Store.Now,Origin=liveRoot,AllDates=true,Usage=ix};
+        Store.Write(Store.FileOf("report.json"),copy);
+        Assert(Jobs.Report.Usage.Logical.Folders.First().Bytes==1645000,"rankings survive serialization");
+        FileActions.Prune("report.json",new HashSet<string>{Path.Combine(liveRoot,"tiny.bin")});
+        Assert(Jobs.Report.Usage==null&&Jobs.Report.UsageOutdated,"small file deletion invalidates cached leaderboard");
+        File.WriteAllText(file,data.Replace("715000,716800,","715000,,"));
+        var lengthOnly=Reports.ReadCsv(file,CancellationToken.None,Log).Usage;
+        Assert(lengthOnly.Physical==null&&lengthOnly.Logical.Total==4352152,"missing allocation uses only logical size");
+        var mixed=new SpaceBuilder(null);
+        mixed.Add(@"F:\One\small.bin",20,"4096","0x35");
+        mixed.Add(@"G:\One\small.bin",30,"4096","0x35");
+        var drives=mixed.Finish(CancellationToken.None);
+        Assert(drives.Shared==0&&drives.Physical.Total==8192&&drives.Physical.Children.Count==2,"volume-specific file indexes on multiple drives");
+        var many=new SpaceBuilder(@"F:\Rows");
+        for(int i=1;i<=175;i++)many.Add(@"F:\Rows\item"+i+@"\a.bin",i,(180-i).ToString(),"0x0");
+        var top=many.Finish(CancellationToken.None);
+        Assert(top.Physical.Files.Count==100&&top.Logical.Folders.Count==100 && top.Logical.Files.Last().Bytes==76 &&
+            top.Physical.Folders.Last().Bytes==80 && top.Physical.Files.First().Bytes==179,"bounded largest 100 independent of row order");
+        Block(()=>Reports.ReadCsv(file,new CancellationToken(true),Log),"cancel report before publication");
+    }
+    static void TestLargeSpace(string work){
+        // Opt-in realistic workload. Nothing is read from a user directory.
+        const int n=700000;
+        long length=0,allocated=0;
+        var path=Path.Combine(work,"synthetic-"+Guid.NewGuid().ToString("N")+".csv");
+        using(var writer=new StreamWriter(new FileStream(path,FileMode.CreateNew,FileAccess.Write),new UTF8Encoding(false),131072)){
+            writer.WriteLine("Name,Files,Folders,Logical Size,Physical Size,Attributes,Last Change,WinDirStat Attributes,Index");
+            writer.WriteLine(@"F:\Sample,0,0,0,0,,2026-11-08T10:00:00Z,0x30000004,0x0");
+            for(int i=0;i<n;i++){
+                long size=(i%100==0?2097152+i:257+i%8192),disk=(size+4095)/4096*4096;
+                length+=size;allocated+=disk;
+                writer.WriteLine(@"F:\Sample\Group{0}\Set{1}\{2}.bin,0,0,{3},{4},A,2026-11-08T10:00:00Z,0x20000008,0x{5:X}",i%64,i/64%1024,i,size,disk,i+1);
+            }
+        }
+        try{
+            var timer=Stopwatch.StartNew();
+            var image=Reports.ReadCsv(path,CancellationToken.None,s=>{});
+            timer.Stop();
+            var index=image.Usage;
+            Assert(image.Seen==n && image.Items.Count==7000 && image.Skipped==0 &&
+                index.FileCount==n && index.FolderCount==64+65536 && index.Physical.Total==allocated &&
+                index.Logical.Total==length && index.Physical.Children.Count==64 &&
+                index.Physical.Children.Sum(f=>f.Bytes)==allocated &&
+                index.Logical.Children.Sum(f=>f.Bytes)==length && index.Physical.Files.Count==100 &&
+                index.Logical.Files[0].Bytes==2097152+n-100,"700000 files, 65600 folders, 7000 review entries, exact totals and both leaderboards in "+timer.ElapsedMilliseconds+" ms");
+        }finally{File.Delete(path);}
+    }
     static void TestStorage(string root){
         Storage.Base=Path.Combine(root,"test-storage");
         Directory.CreateDirectory(Storage.Base);
@@ -155,6 +226,10 @@ class Checks {
             try{
                 var live=Reports.Live(Scanner.LocalDir,token,Log);
                 Assert(live.Items.Any(e=>e.Full==large&&e.Bytes==1048578),"isolated WinDirStat export");
+                var scanned=Directory.GetFiles(Scanner.LocalDir,"*",SearchOption.AllDirectories);
+                Assert(live.Usage.Root==Scanner.LocalDir&&live.Usage.FileCount==scanned.Length&&
+                    live.Usage.Logical.Total==scanned.Sum(x=>new FileInfo(x).Length) && live.Usage.Physical.Total>0 &&
+                    live.Usage.Logical.Folders.All(x=>x.Full!=Scanner.LocalDir),"live export includes every small file and distinct directory");
             }catch(Exception ex){Log("EXPORT ERROR "+ex);throw;}
             var samples=Environment.GetEnvironmentVariable("DISKTIDY_QA_CSV");
             foreach(string path in Directory.Exists(samples)?Directory.GetFiles(samples,"WinDirStat-*.csv"):new string[0]){
@@ -166,6 +241,8 @@ class Checks {
                 Assert(reopened.Items.Count==report.Matched && reopened.AllDates,"persist full report");
                 Assert(report.Seen>0&&report.Items.Count==report.Matched && report.Items.Count>300&&report.Items[0].Bytes>=report.Items.Last().Bytes,"real CSV no top-300 cut");
             }
+            TestSpace(work);
+            if(Environment.GetEnvironmentVariable("DISKTIDY_QA_LARGE")=="1")TestLargeSpace(work);
             TestStorage(work);
             Reports.CheckChrome();
             Log("DONE");

@@ -58,7 +58,7 @@ public static class DesktopShell {
         view.Find<Button>("Minimize").Click+=(s,e)=>w.WindowState=WindowState.Minimized;
         max.Click+=(s,e)=>w.WindowState=w.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
         view.Find<Button>("CloseApp").Click+=(s,e)=>w.Close();
-        w.Closing+=(s,e)=>{if(view.Busy){view.Stop();e.Cancel=true;}};
+        w.Closing+=(s,e)=>{if(!view.CanClose(w.Close))e.Cancel=true;};
         return w;
     }
 }
@@ -69,7 +69,7 @@ public partial class View {
     int tab;
     readonly string[] sections={"General","Rules","Engine","AI","Storage","About"};
     readonly Stack<int> undo=new Stack<int>(),redo=new Stack<int>();
-    bool traveling;
+    int navigationRevision;
     bool? compactChoice;
     bool collapsed;
     void AdjustSidebar(){
@@ -88,22 +88,27 @@ public partial class View {
             for(int i=1;i<panel.Children.Count;i++)panel.Children[i].Visibility=narrow?Visibility.Collapsed:Visibility.Visible;
         }
     }
+    internal bool HistoryKey(ModifierKeys modifiers,Key key){
+        if(modifiers!=ModifierKeys.Alt||approved!=null)return false;
+        if(key==Key.Left)Travel(undo,redo);
+        else if(key==Key.Right)Travel(redo,undo);
+        else return false;
+        return true;
+    }
     void WireShell(){
         Btn("Sidebar").Click+=(s,e)=>{compactChoice=!collapsed;AdjustSidebar();};
         Root.SizeChanged+=(s,e)=>{if(e.WidthChanged)AdjustSidebar();};AdjustSidebar();
-        foreach(string key in new[]{"Minimize","Maximize","CloseApp","Import","Go","Back","Forward","Sidebar"})
+        foreach(string key in new[]{"Minimize","Maximize","CloseApp","Import","SwapReport","Go","Back","Forward","Sidebar"})
             WindowChrome.SetIsHitTestVisibleInChrome(Btn(key),true);
         Btn("Back").Click+=(s,e)=>Travel(undo,redo);
         Btn("Forward").Click+=(s,e)=>Travel(redo,undo);
         Root.PreviewKeyDown+=(s,e)=>{
-            if(Keyboard.Modifiers!=ModifierKeys.Alt || e.Key!=Key.System || approved!=null)return;
-            if(e.SystemKey==Key.Left){Travel(undo,redo);e.Handled=true;}
-            else if(e.SystemKey==Key.Right){Travel(redo,undo);e.Handled=true;}
+            if(e.Key==Key.System && HistoryKey(Keyboard.Modifiers,e.SystemKey))e.Handled=true;
         };
         for(int n=0;n<sections.Length;n++){
             int i=n;Btn(sections[i]+"Tab").Click+=(s,e)=>SetTab(i);
         }
-        Combo("Landing").ItemsSource=names.Take(4).Where(n=>n!=null).ToList();
+        Combo("Landing").ItemsSource=names.Take(4).ToList();
         Combo("Density").ItemsSource=new[]{"标准","紧凑"};
         Combo("SearchDefault").ItemsSource=new[]{"模糊搜索","精确匹配"};
         Btn("Plan").Click+=(s,e)=>OpenSettings(1);
@@ -118,6 +123,12 @@ public partial class View {
         };
         Txt("InstallFolder").Text="程序目录    "+AppDomain.CurrentDomain.BaseDirectory;
         Txt("ReleaseVersion").Text="当前版本   v"+Program.Version;
+        AddRelease("0.4.1","空间排行与设置保存提醒",
+            "新增「空间排行」，可按磁盘占用或逻辑大小查看大文件和大文件夹，支持 Top 5 至 Top 100。",
+            "文件夹包含下级目录和小文件。勾选「仅第一层」可比较同级占比。旧版报告需重新扫描或导入才能补全统计。",
+            "侧栏的键盘焦点改用圆角实线，保留 Tab 导航与 Alt 前进、后退。",
+            "修复未保存列表密度时，返回设置显示「紧凑」但文件列表仍为「标准」的问题。",
+            "切换页面、切换设置页签或关闭窗口时，可以保存更改、放弃更改或继续编辑。改回原值时不再提醒。");
         AddRelease("0.4.0","清理建议与后台分析",
             "分析时可以浏览设置和报告。文件按本机建议分类，展开筛选可进一步缩小范围。",
             "GPT、Gemini、DeepSeek、Codex、Cursor 和 Antigravity 支持获取模型列表和手填 ID。发送前可检查匿名摘要。",
@@ -167,8 +178,7 @@ public partial class View {
     }
     void Travel(Stack<int> from,Stack<int> to){
         if(approved!=null || from.Count==0)return;
-        traveling=true;
-        try{to.Push(page);Navigate(from.Pop());}finally{traveling=false;}
+        Navigate(from.Peek(),from,to);
     }
     void NavState(){
         Btn("Back").IsEnabled=undo.Count>0;
@@ -177,10 +187,13 @@ public partial class View {
     }
     void OpenSettings(int n){
         if(approved!=null)return;
-        Navigate(4); SetTab(n);
+        if(page!=4)Navigate(4);
+        SetTab(n);
     }
     void SetTab(int n){
-        tab=n;
+        if(approved!=null || (n!=tab && PromptUnsaved(()=>SetTab(n))))return;
+        if(n!=tab)navigationRevision++;
+        tab=n;RefreshUnsaved();
         for(int i=0;i<sections.Length;i++){
             var key=sections[i];Show(key+"Panel",n==i);
             Btn(key+"Tab").Background=Color(n==i?"#007462":"Transparent");

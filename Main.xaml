@@ -2,7 +2,17 @@
 <Grid.Resources>
 <SolidColorBrush x:Key="muted" Color="#63798A"/>
 <SolidColorBrush x:Key="accent" Color="#007968"/>
+<Style x:Key="focusRing" TargetType="Control">
+ <Setter Property="Template"><Setter.Value>
+  <ControlTemplate TargetType="Control">
+   <Border IsHitTestVisible="False" BorderBrush="#098573" BorderThickness="1.5" CornerRadius="7" Margin="1" SnapsToDevicePixels="True">
+    <Border BorderBrush="#CAFFFFFF" BorderThickness="1" CornerRadius="5"/>
+   </Border>
+  </ControlTemplate>
+ </Setter.Value></Setter>
+</Style>
 <Style TargetType="Button">
+ <Setter Property="FocusVisualStyle" Value="{StaticResource focusRing}"/>
  <Setter Property="Foreground" Value="#244056"/><Setter Property="Background" Value="#EAF0F4"/>
  <Setter Property="Padding" Value="15,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="Medium"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -34,6 +44,7 @@
 <Style TargetType="Border" x:Key="card"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="10"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#DFE7EB"/><Setter Property="Padding" Value="22,20"/></Style>
 <Style TargetType="TextBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Padding" Value="9,6"/><Setter Property="BorderBrush" Value="#CCD9E1"/><Setter Property="SelectionBrush" Value="#3AAE99"/></Style>
 <Style TargetType="ComboBox">
+ <Setter Property="FocusVisualStyle" Value="{StaticResource focusRing}"/>
  <Setter Property="Height" Value="34"/><Setter Property="MinWidth" Value="45"/>
  <Setter Property="Foreground" Value="#294354"/><Setter Property="FontSize" Value="13"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
@@ -60,7 +71,7 @@
  </ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style TargetType="ComboBoxItem"><Setter Property="Padding" Value="9,6"/><Setter Property="Foreground" Value="#274555"/></Style>
-<Style TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,6,16,6"/></Style>
+<Style TargetType="CheckBox"><Setter Property="FocusVisualStyle" Value="{StaticResource focusRing}"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,6,16,6"/></Style>
 <Style TargetType="DataGrid">
  <Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#EFF3F5"/>
  <Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="White"/><Setter Property="RowBackground" Value="White"/>
@@ -182,7 +193,9 @@
     <Button Name="CloseApp" Content="&#xE8BB;" Style="{StaticResource chrome}" ToolTip="关闭" AutomationProperties.Name="关闭"/>
    </StackPanel>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Name="SwapReport" Style="{StaticResource mini}" Margin="0,0,6,0" Foreground="#007162" Visibility="Collapsed"/>
     <Button Name="Import" Content="导入 CSV" Style="{StaticResource mini}" Margin="0,0,10,0" Visibility="Collapsed"/>
+    <TextBlock Name="Unsaved" Text="未保存" Foreground="#95621B" VerticalAlignment="Center" FontSize="12" Margin="0,0,13,0" Visibility="Collapsed"/>
     <Button Name="Go" Style="{StaticResource primary}" Content="立即检查" Padding="17,8"/>
    </StackPanel>
    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
@@ -294,6 +307,101 @@
        </StackPanel>
        <Button Name="SelectShown" Content="全选结果" Style="{StaticResource mini}" Foreground="#007968" VerticalAlignment="Center" Margin="0,0,8,0"/>
        <TextBlock Name="Count" Style="{StaticResource caption}" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Border>
+  </Grid>
+  <Grid Name="UsagePage" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="72"/><RowDefinition/></Grid.RowDefinitions>
+   <DockPanel Margin="3,0" VerticalAlignment="Center">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <ComboBox Name="UsageMode" Width="115" AutomationProperties.Name="统计大小方式" ToolTip="磁盘占用按 WinDirStat 的已分配空间统计，逻辑大小按文件长度统计。"/>
+     <ComboBox Name="UsageLimit" Width="99" Margin="10,0,0,0" AutomationProperties.Name="排行数量"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+     <TextBlock Name="UsageLabel" Style="{StaticResource caption}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+     <TextBlock Name="UsageTotal" FontFamily="Segoe UI Semibold" FontSize="21" Foreground="#0B7667" VerticalAlignment="Center"/>
+    </StackPanel>
+    <TextBlock Name="UsageCounts" Style="{StaticResource caption}" Margin="16,1,14,0" VerticalAlignment="Center"/>
+   </DockPanel>
+   <Border Grid.Row="1" Style="{StaticResource card}" Padding="0">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="19,15,22,10">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+       <Button Name="RankFiles" Content="大文件" Style="{StaticResource mini}" Padding="16,8"/>
+       <Button Name="RankFolders" Content="大文件夹" Margin="3,0,0,0" Style="{StaticResource mini}" Padding="16,8"/>
+       <CheckBox Name="TopLevelOnly" Content="仅第一层" VerticalAlignment="Center" Margin="16,0,3,0" Visibility="Collapsed" Foreground="#435D6E" Cursor="Hand" ToolTip="只比较扫描目录的直接子文件夹，统计中包含所有下级文件。">
+        <CheckBox.Template><ControlTemplate TargetType="CheckBox">
+         <Border Background="Transparent" Padding="6,6">
+          <StackPanel Orientation="Horizontal">
+           <Border x:Name="square" Width="15" Height="15" Background="White" BorderBrush="#AFC4CD" BorderThickness="1" CornerRadius="4" Margin="0,0,7,0">
+            <Path x:Name="mark" Visibility="Collapsed" Stroke="White" StrokeThickness="1.6" Data="M0,4 L3,7 L9,0" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+           </Border>
+           <ContentPresenter VerticalAlignment="Center"/>
+          </StackPanel>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="square" Property="BorderBrush" Value="#007968"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="square" Property="Background" Value="#007968"/><Setter TargetName="square" Property="BorderBrush" Value="#007968"/><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate></CheckBox.Template>
+       </CheckBox>
+      </StackPanel>
+      <TextBlock Name="UsageOrder" Style="{StaticResource caption}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+     </DockPanel>
+     <ListBox Name="Ranking" Grid.Row="1" Margin="2,0" BorderThickness="0" Background="Transparent"
+        HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+        ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="按大小降序排列">
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource focusRing}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Accessible}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+         <Border Background="{TemplateBinding Background}" CornerRadius="7" Margin="7,0"><ContentPresenter/></Border>
+        </ControlTemplate></Setter.Value></Setter>
+        <Style.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F5F9FB"/></Trigger>
+         <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E7F6F1"/></Trigger>
+        </Style.Triggers>
+       </Style>
+      </ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <Grid Margin="13,0,14,0" Height="54" ToolTip="{Binding Detail}" ToolTipService.ShowDuration="25000">
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="37"/><ColumnDefinition Width="1.04*"/><ColumnDefinition Width="1.2*"/>
+          <ColumnDefinition Width="100"/><ColumnDefinition Width="99"/>
+         </Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Number}" FontFamily="Segoe UI Semibold" FontSize="13" VerticalAlignment="Center" Foreground="#74909C"/>
+         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,22,0">
+          <TextBlock Text="{Binding Name}" FontWeight="Medium" Foreground="#1A3547" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Parent}" FontSize="12" Margin="0,3,0,0" Foreground="#728999" TextTrimming="CharacterEllipsis"/>
+         </StackPanel>
+         <Grid Grid.Column="2" VerticalAlignment="Center" Height="11">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Fill}"/><ColumnDefinition Width="{Binding Rest}"/></Grid.ColumnDefinitions>
+          <Border Grid.ColumnSpan="2" Background="#EDF2F5" CornerRadius="5.5"/>
+          <Border Background="{Binding Accent}" CornerRadius="5.5"/>
+         </Grid>
+         <TextBlock Grid.Column="3" Text="{Binding Size}" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" Foreground="#243F52" FontSize="14"/>
+         <TextBlock Grid.Column="4" Text="{Binding Share}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="#607889" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+     <StackPanel Name="UsageEmpty" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="495">
+      <Path Stroke="#228878" StrokeLineJoin="Round" StrokeThickness="2.1" Data="M1,1 V29 H36 M7,6 H30 M7,14 H24 M7,22 H15" HorizontalAlignment="Center"/>
+      <TextBlock Name="UsageEmptyTitle" Style="{StaticResource subhead}" Margin="0,15,0,3" HorizontalAlignment="Center"/>
+      <TextBlock Name="UsageEmptyTip" Style="{StaticResource detail}" TextAlignment="Center"/>
+      <Button Name="UsageRefresh" Style="{StaticResource mini}" Foreground="#007565" Background="#E2F4EE" Margin="0,18,0,0" Padding="16,8" HorizontalAlignment="Center"/>
+     </StackPanel>
+     <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#E6EDF1" Padding="21,11,15,11">
+      <DockPanel>
+       <Button Name="CopyRanked" DockPanel.Dock="Right" Style="{StaticResource mini}" Foreground="#007565" Content="复制路径" ToolTip="复制选中项的完整路径"/>
+       <TextBlock Name="UsageHint" Style="{StaticResource caption}" FontSize="12" VerticalAlignment="Center" Margin="0,0,14,0"/>
       </DockPanel>
      </Border>
     </Grid>
@@ -445,7 +553,7 @@
       </TextBlock>
      </StackPanel>
      <StackPanel Name="StoragePanel" Visibility="Collapsed">
-      <Border Style="{StaticResource card}" Padding="25,21">
+      <Border Name="StorageEditor" Style="{StaticResource card}" Padding="25,21">
        <StackPanel>
         <DockPanel>
          <Button Name="OpenData" DockPanel.Dock="Right" Style="{StaticResource link}" Content="打开当前目录"/>
@@ -569,9 +677,12 @@
     </Grid>
    </DockPanel>
    <TextBlock Name="FolderError" Margin="0,8,0,0" Foreground="#A13F23" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed"/>
-   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
-    <Button Name="Cancel" Content="取消" Margin="0,0,10,0"/><Button Name="OK" Style="{StaticResource primary}" Padding="17,8"/>
+   <DockPanel Margin="0,15,0,0">
+    <Button Name="Discard" DockPanel.Dock="Left" Content="放弃更改" Foreground="#A34229" Background="Transparent" Padding="4,8" Visibility="Collapsed"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button Name="Cancel" Content="取消" Margin="0,0,10,0"/><Button Name="OK" Style="{StaticResource primary}" Padding="17,8"/>
     </StackPanel>
+   </DockPanel>
    </StackPanel>
   </ScrollViewer>
  </Border>

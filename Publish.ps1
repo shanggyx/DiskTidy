@@ -30,7 +30,7 @@ $published="$base\Build\published-$v.json"
 $source="DiskTidy-$v-source.zip"
 $assets=@("DiskTidy-$v-Setup.exe","DiskTidy-$v.dtu","DiskTidy-$v-full.zip",$source,'latest.json')
 $all=@($assets + 'SHA256SUMS.txt')
-$tracked='.gitattributes .gitignore AGENTS.md AI.cs Advice.cs Agents.cs AiChecks.cs Build.ps1 Checks.cs Core.cs Filters.cs FolderPicker.cs GUIDE.md Loader.cs Main.xaml Models.cs OperationUI.cs Preferences.cs Publish.ps1 README.md RELEASING.md Recycling.cs Release.json Remote.cs Removal.cs Reports.cs ReviewUI.cs RunTests.ps1 Schedule.cs Setup.cs Shell.cs Storage.cs SystemEntry.cs UI.cs UiTests.cs Verify-GitHub.ps1 Verify.ps1' -split ' '
+$tracked='.gitattributes .gitignore AGENTS.md AI.cs Advice.cs Agents.cs AiChecks.cs Build.ps1 Checks.cs Core.cs Filters.cs FolderPicker.cs GUIDE.md Loader.cs Main.xaml Models.cs OperationUI.cs Preferences.cs Publish.ps1 README.md RELEASING.md Recycling.cs Release.json Remote.cs Removal.cs Reports.cs ReviewUI.cs RunTests.ps1 Schedule.cs Setup.cs Shell.cs Space.cs SpaceUI.cs Storage.cs SystemEntry.cs UI.cs UiTests.cs Verify-GitHub.ps1 Verify.ps1' -split ' '
 
 function Invoke-RepoGit {
     & git -c credential.interactive=never -c core.autocrlf=false @args
