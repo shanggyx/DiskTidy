@@ -71,12 +71,21 @@ public static class Schedule {
 }
 public static class Jobs {
     public static FileStream Lock(){
-        try{return new FileStream(Store.FileOf("active.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+        Storage.Ensure();
+        FileStream stream;
+        try{stream=new FileStream(Store.FileOf("active.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
         catch(IOException){throw new IOException("已有任务在运行，请稍后再试。");}
+        try{Storage.Ensure();return stream;}catch{stream.Dispose();throw;}
     }
     public static Options Settings { get{return Store.Read<Options>(Store.FileOf("options.json"));}}
     public static Snapshot Last { get{return Store.Read<Snapshot>(Store.FileOf("last.json"));}}
     public static Snapshot Report { get{return Store.Read<Snapshot>(Store.FileOf("report.json"));}}
+    public static Options SaveDisplay(int landing,int density,int match){
+        Store.Space(0);
+        var next=Settings;next.Landing=landing;next.Density=density;next.SearchDefault=match;
+        Store.Write(Store.FileOf("options.json"),next);
+        Store.Note("保存设置","已更新界面偏好");return next;
+    }
     public static void Save(Options old,Options next){
         next.Validate();Store.Space(0);
         using(Lock()){

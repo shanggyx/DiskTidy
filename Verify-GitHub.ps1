@@ -17,11 +17,20 @@ $env:TEMP=$env:TMP="$homeDir\Build"
 $dist="$homeDir\Releases\$v"
 $downloadDir="$qa\GitHub-$v"
 $qaBin="$qa\release-$v\DiskTidy.exe"
-$start=[DateTime]::UtcNow.AddSeconds(-2)
-$test=Start-Process -FilePath $qaBin -ArgumentList '--qa-feed' -WindowStyle Hidden -WorkingDirectory $qa -Wait -PassThru
-if($test.ExitCode -ne 0){Get-Content -LiteralPath "$homeDir\startup.log" -Tail 14;throw "远端获取失败 $($test.ExitCode)"}
-$result=Get-Item -LiteralPath "$downloadDir\check.txt"
-if($result.LastWriteTimeUtc -lt $start -or !(Get-Content -LiteralPath $result.FullName -Raw).StartsWith("GitHub $v ")){throw 'GitHub 最新版本与待验版本不同'}
+$result=$null
+foreach($attempt in 1..6){
+    $start=[DateTime]::UtcNow.AddSeconds(-2)
+    $test=Start-Process -FilePath $qaBin -ArgumentList '--qa-feed' -WindowStyle Hidden -WorkingDirectory $qa -Wait -PassThru
+    if($test.ExitCode -eq 0 -and (Test-Path -LiteralPath "$downloadDir\check.txt")){
+        $item=Get-Item -LiteralPath "$downloadDir\check.txt"
+        if($item.LastWriteTimeUtc -ge $start -and (Get-Content -LiteralPath $item.FullName -Raw).StartsWith("GitHub $v ")){
+            $result=$item
+            break
+        }
+    }
+    if($attempt -lt 6){Write-Output "GitHub 最新下载链接暂未就绪，等待刷新 ($attempt/6)";Start-Sleep -Seconds 8}
+}
+if(!$result){throw "GitHub 最新版本未能验证为 v$v，请检查网络与签名清单。"}
 Get-Content -LiteralPath $result.FullName
 if((Get-FileHash -LiteralPath "$downloadDir\DiskTidy-$v.dtu").Hash -ne (Get-FileHash -LiteralPath "$dist\DiskTidy-$v.dtu").Hash){throw '远端更新包与发布的内容不同'}
 foreach($item in @('latest.json','SHA256SUMS.txt',"DiskTidy-$v-Setup.exe","DiskTidy-$v-full.zip","DiskTidy-$v-source.zip")){

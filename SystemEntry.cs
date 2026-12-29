@@ -81,7 +81,7 @@ static class SystemEntry {
         if(!Directory.Exists(Folder))return 2;
         var box=new StackPanel{Margin=new Thickness(24)};
         var w=new Window{Title=Title+" · 卸载",Content=box,Width=530,SizeToContent=SizeToContent.Height,ShowActivated=false};
-        var text=new TextBlock{Text="卸载拾空将移除 C 盘安装文件、快捷方式及本程序的检查计划。\n\nF 盘设置、历史和拾空回收站中的文件将全部保留。",FontSize=15,TextWrapping=TextWrapping.Wrap};
+        var text=new TextBlock{Text="卸载拾空将移除 C 盘安装文件、快捷方式及本程序的检查计划。\n\n配置、报告、操作记录和备份将全部保留。",FontSize=15,TextWrapping=TextWrapping.Wrap};
         var check=new CheckBox{Content="我确认卸载拾空并保留 F 盘数据",Visibility=Visibility.Collapsed,Margin=new Thickness(0,16,0,0)};
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
         var cancel=new Button{Content="取消",Padding=new Thickness(16,6,16,6)};

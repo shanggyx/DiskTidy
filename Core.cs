@@ -14,6 +14,7 @@ public class Options {
     public bool Temp = true, Dumps = true, Shaders = false, LinkedTemps = false;
     public string ReportRoot = "", Ignore = "";
     public void Validate() {
+        if(Landing==2)Landing=0;
         if(Landing<0 || Landing>3 || Density<0 || Density>1 || SearchDefault<0 || SearchDefault>1)throw new IOException("请检查常规设置。");
         if (Hour<0 || Hour>23 || Day<0 || Day>6 || Period<0 || Period>2)
             throw new Exception("请检查计划时间。");
@@ -29,14 +30,14 @@ public class Options {
             .Where(s=>!String.IsNullOrWhiteSpace(s)).Select(s=>Store.Local(s.Trim())).Distinct(StringComparer.OrdinalIgnoreCase);
     }
 }
-public class Entry {
+public partial class Entry {
     public string Full {get;set;}
     public string Kind {get;set;}
     public long Bytes {get;set;}
     public long Ticks {get;set;}
     public long Created {get;set;}
     public string CreatedWhen {get{return Created==0?"—":new DateTime(Created,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");}}
-    public string Id, Digest, Root, Stamp;
+    public string Root;
     [System.Runtime.Serialization.IgnoreDataMember]
     public bool Pick {get;set;}
     public string Name {get{return Path.GetFileName(Full);}}
@@ -45,6 +46,7 @@ public class Entry {
     public string When {get{return Ticks==0?"—":new DateTime(Ticks,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");}}
 }
 public class Snapshot {
+    public bool Imported;
     public string Time="", Origin="", Warning="";
     public long Seen, Skipped, Total, Matched;
     public List<Entry> Items=new List<Entry>();
@@ -64,7 +66,7 @@ public class Record {
 public static class Store {
     public const string Home=@"F:\UserData\DiskTidy";
     public static string Data=Path.Combine(Home,"Data");
-    public static string Vault {get{return Path.Combine(Data,"Vault");}}
+    public static Action<long> CheckLocation;
     public static string FileOf(string name){return Path.Combine(Data,name);}
     public static string Now {get{return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");}}
     public static string Size(long n) {
@@ -73,13 +75,14 @@ public static class Store {
         return v.ToString(i==0?"0":v>=100?"0.#":"0.##")+" "+new[]{"B","KB","MB","GB","TB"}[i];
     }
     public static void Space(long bytes) {
+        if(CheckLocation!=null)CheckLocation(bytes);
         DriveInfo f=new DriveInfo("F");
         if(!f.IsReady || !Directory.Exists(Home)) throw new IOException("F 盘或原数据目录不可用，已暂停。请接回原磁盘。");
         if(f.AvailableFreeSpace<bytes+256L*1024*1024) throw new IOException("F 盘剩余空间不足，已暂停。请先腾出空间，数据位置保持不变。");
     }
     public static void Init() {
         Space(0);
-        foreach(string p in new[]{Home,Data,Vault}){
+        foreach(string p in new[]{Home,Data}){
             Directory.CreateDirectory(p);
             if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0) throw new IOException("数据目录不能是链接。");
         }
@@ -102,9 +105,25 @@ public static class Store {
     }
     public static T Read<T>(string p) where T:new() {
         if(!File.Exists(p)) return new T();
-        using(var s=File.OpenRead(p)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(s);
+        using(var s=new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(s);
+    }
+    // Serialize short commits with the directory switch, including independent preference saves.
+    public sealed class WriteLease:IDisposable {
+        readonly Mutex gate=new Mutex(false,@"Local\DiskTidyDataCommit");
+        public WriteLease(){
+            bool owns=false;
+            try{owns=gate.WaitOne(250);}catch(AbandonedMutexException){owns=true;}
+            if(!owns){gate.Dispose();throw new IOException("正在保存其他更改，请稍后再试。");}
+        }
+        public void Dispose(){gate.ReleaseMutex();gate.Dispose();}
     }
     public static void Write<T>(string p,T value) {
+        using(var guard=new WriteLease()){
+            if(CheckLocation!=null && String.Equals(Path.GetDirectoryName(p),Data,StringComparison.OrdinalIgnoreCase))CheckLocation(0);
+            WriteAtomic(p,value);
+        }
+    }
+    static void WriteAtomic<T>(string p,T value) {
         string tmp=p+"."+Guid.NewGuid().ToString("N")+".new";
         try {
             using(var s=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){

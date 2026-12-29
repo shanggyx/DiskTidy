@@ -29,7 +29,7 @@ public static class Reports {
         return pos<9?null:fields;
     }
     public static Snapshot ReadCsv(string path,CancellationToken token,Action<string> status,Action<string,long,long> onTemp=null){
-        var report=new Snapshot{Origin=Path.GetFileName(path),Time=File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm:ss")};
+        var report=new Snapshot{Imported=true,Origin=Path.GetFileName(path),Time=File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm:ss")};
         int rows=0,typed=0;
         using(var reader=new StreamReader(path,new UTF8Encoding(false,true),true,131072)){
             var header=Split(reader.ReadLine()??"");
@@ -137,7 +137,7 @@ public static class Reports {
             status("WinDirStat  ·  正在后台分析 "+root);
             Export(p,root,token);
             var r=ReadCsv(p,token,status,onTemp);
-            r.Origin=root;
+            r.Origin=root;r.Imported=false;
             return r;
         }finally{if(File.Exists(p))File.Delete(p);}
     }

@@ -30,7 +30,7 @@ $published="$base\Build\published-$v.json"
 $source="DiskTidy-$v-source.zip"
 $assets=@("DiskTidy-$v-Setup.exe","DiskTidy-$v.dtu","DiskTidy-$v-full.zip",$source,'latest.json')
 $all=@($assets + 'SHA256SUMS.txt')
-$tracked='.gitattributes .gitignore AGENTS.md Build.ps1 Checks.cs Core.cs Filters.cs FolderPicker.cs GUIDE.md Loader.cs Main.xaml Publish.ps1 README.md RELEASING.md Release.json Remote.cs Reports.cs RunTests.ps1 Schedule.cs Setup.cs Shell.cs SystemEntry.cs UI.cs UiTests.cs Vault.cs Verify-GitHub.ps1 Verify.ps1' -split ' '
+$tracked='.gitattributes .gitignore AGENTS.md AI.cs Advice.cs Agents.cs AiChecks.cs Build.ps1 Checks.cs Core.cs Filters.cs FolderPicker.cs GUIDE.md Loader.cs Main.xaml Models.cs OperationUI.cs Preferences.cs Publish.ps1 README.md RELEASING.md Recycling.cs Release.json Remote.cs Removal.cs Reports.cs ReviewUI.cs RunTests.ps1 Schedule.cs Setup.cs Shell.cs Storage.cs SystemEntry.cs UI.cs UiTests.cs Verify-GitHub.ps1 Verify.ps1' -split ' '
 
 function Invoke-RepoGit {
     & git -c credential.interactive=never -c core.autocrlf=false @args
@@ -48,7 +48,7 @@ function Assert-CleanSource {
         $item=Get-Item -LiteralPath $path -Force
         if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -gt 2MB){throw "源码路径异常 $path"}
         $s=[IO.File]::ReadAllText($item.FullName)
-        if($s -match 'BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|<RSAKeyValue>\s*<Modulus>[^<]+</Modulus>\s*<Exponent>[^<]+</Exponent>\s*<P>|gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{30,}|[a-z]:[\\/]Users[\\/](?!Demo[\\/])|https://[^\s/]+:[^\s/]+@'){
+        if($s -match '(?:sk-(?:proj-)?[a-zA-Z0-9_-]{32,}|AIza[a-zA-Z0-9_-]{28,}|AQ\.[a-zA-Z0-9_-]{30,})|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|<RSAKeyValue>\s*<Modulus>[^<]+</Modulus>\s*<Exponent>[^<]+</Exponent>\s*<P>|gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{30,}|[a-z]:[\\/]Users[\\/](?!Demo[\\/])|https://[^\s/]+:[^\s/]+@'){
             throw "请检查源码中的个人路径或凭据 $path"
         }
     }
@@ -174,7 +174,7 @@ $notes=@(
     '## 下载与安装'
     ''
     "- 首次安装请选择 **DiskTidy-$v-Setup.exe**。需要 Windows x64、.NET Framework 4.8 系列和有空间的 F 盘。"
-    "- 升级请在「更新日志」或「设置 → 关于与更新」检查更新，确认后自动下载签名组件 **DiskTidy-$v.dtu**。保留现有配置、报告与回收站内容。"
+    "- 升级请在「更新日志」或「设置 → 关于与更新」检查更新，确认后自动下载签名组件 **DiskTidy-$v.dtu**。保留用户配置、报告与操作记录。"
     "- 完整程序压缩包为 DiskTidy-$v-full.zip，独立源码包为 DiskTidy-$v-source.zip。校验值见 SHA256SUMS.txt。"
     "- [本版源码](https://github.com/$repo/tree/$tag) · [对应提交](https://github.com/$repo/commit/$commit) · [使用说明](https://github.com/$repo/blob/$tag/GUIDE.md)"
 ) -join [char]10

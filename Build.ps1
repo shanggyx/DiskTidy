@@ -16,8 +16,8 @@ $v=$Version.ToString(3)
 $out=if ($QA){"$base\QA\release-$v"}else{"$build\release-$v"}
 [IO.Directory]::CreateDirectory("$out\Updates") | Out-Null
 $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
-$flags=@('/nologo','/platform:x64','/optimize+','/codepage:65001',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\WindowsBase.dll","/r:$fx\System.Xaml.dll","/r:$fx\System.Runtime.Serialization.dll","/r:$fx\Microsoft.CSharp.dll")
-$src=@('Core.cs','Reports.cs','Vault.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','FolderPicker.cs','UI.cs')
+$flags=@('/nologo','/platform:x64','/optimize+','/codepage:65001',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\WindowsBase.dll","/r:$fx\System.Xaml.dll","/r:$fx\System.Runtime.Serialization.dll","/r:$fx\Microsoft.CSharp.dll","/r:$fx\System.Security.dll","/r:$fx\System.Web.Extensions.dll")
+$src=@('Core.cs','Reports.cs','Removal.cs','Recycling.cs','Storage.cs','Advice.cs','AI.cs','Agents.cs','Models.cs','ReviewUI.cs','OperationUI.cs','Preferences.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','FolderPicker.cs','UI.cs')
 if ($QA){ $flags+='/define:QA';$src+='UiTests.cs' }
 function Invoke-Compiler([string[]]$Inputs){
     & "$fx\csc.exe" @flags @Inputs

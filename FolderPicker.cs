@@ -107,7 +107,7 @@ public partial class View {
         Show("FolderError",!String.IsNullOrEmpty(message));
     }
     void Browse(bool scan){
-        if(pickingFolder || Busy || (scan ? !scanPrompt || approved==null : approved!=null || page!=4 || tab!=2))return;
+        if(pickingFolder || (scan ? !scanPrompt || approved==null : approved!=null || page!=4 || tab!=2))return;
         pickingFolder=true;
         var box=Box(scan?"Input":"ReportRoot");
         try{

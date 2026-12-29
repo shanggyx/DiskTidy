@@ -10,8 +10,37 @@ using System.Windows.Media;
 namespace DiskTidy {
 public partial class View {
     bool ranged;
+    sealed class FilterState {
+        public bool Time,Open;
+        public int Rank,Field,Period,Size,Match;
+        public string Query,Kind;
+        public DateTime? Start,End;
+    }
+    readonly FilterState[] filters=new FilterState[2];
+    int rankFilter;
+    static readonly string[] rankTabs={"AllFiles","Clean","ReviewFirst","Keep"};
+    void RememberFilters(){
+        filters[page]=new FilterState{Time=ranged,Rank=rankFilter,Open=Find<StackPanel>("MoreFilters").Visibility==Visibility.Visible,
+            Field=Combo("DateField").SelectedIndex,Period=Combo("Range").SelectedIndex,Size=Combo("SizeRange").SelectedIndex,
+            Match=Combo("MatchMode").SelectedIndex,Query=Box("Search").Text,Kind=Combo("Filter").SelectedItem as string,
+            Start=DateBox("StartDate").SelectedDate,End=DateBox("EndDate").SelectedDate};
+    }
+    void RestoreFilters(){
+        ResetFilters();var f=filters[page];Show("MoreFilters",f!=null&&f.Open);
+        if(f==null)return;
+        ranged=f.Time;rankFilter=f.Rank;Box("Search").Text=f.Query;
+        Combo("DateField").SelectedIndex=Math.Max(0,f.Field);
+        Combo("Range").SelectedIndex=f.Period;Combo("SizeRange").SelectedIndex=f.Size;Combo("MatchMode").SelectedIndex=f.Match;
+        if(f.Kind!=null&&Combo("Filter").Items.Contains(f.Kind))Combo("Filter").SelectedItem=f.Kind;
+        DateBox("StartDate").SelectedDate=f.Start;DateBox("EndDate").SelectedDate=f.End;
+    }
     DatePicker DateBox(string id){return Find<DatePicker>(id);}
     void WireFilters(){
+        for(int i=0;i<rankTabs.Length;i++){
+            int current=i;
+            Btn(rankTabs[i]).Click+=(s,e)=>{if(rankFilter!=current){rankFilter=current;Filter();}};
+        }
+        Btn("ToggleFilters").Click+=(s,e)=>Show("MoreFilters",Find<StackPanel>("MoreFilters").Visibility!=Visibility.Visible);
         Combo("Range").ItemsSource=new[]{"今天","昨天","最近 7 天","最近 30 天","本周","上周","本月","上月","今年","自定义"};
         Combo("SizeRange").ItemsSource=new[]{"全部大小","小于 1 MB","1 至 10 MB","10 至 100 MB","100 MB 至 1 GB","1 GB 及以上"};
         Combo("MatchMode").ItemsSource=new[]{"模糊搜索","精确匹配"};
@@ -28,10 +57,10 @@ public partial class View {
         }
     }
     void ResetFilters(){
-        ranged=false;Box("Search").Text="";
+        rankFilter=0;ranged=false;Box("Search").Text="";
         Combo("Filter").SelectedIndex=0;
         Combo("Range").SelectedIndex=0;Combo("SizeRange").SelectedIndex=0;Combo("MatchMode").SelectedIndex=options.SearchDefault;
-        Combo("DateField").ItemsSource=page==2?new[]{"移入时间","修改时间","创建时间"}:page==0?new[]{"修改时间","创建时间"}:new[]{"修改时间"};
+        Combo("DateField").ItemsSource=page==0?new[]{"修改时间","创建时间"}:new[]{"修改时间"};
         Combo("DateField").SelectedIndex=0;
         DateBox("StartDate").SelectedDate=DateTime.Today;DateBox("EndDate").SelectedDate=DateTime.Today;
     }
@@ -52,10 +81,6 @@ public partial class View {
             .Contains(q,StringComparer.OrdinalIgnoreCase);
     }
     static DateTime FileDate(Entry e,string field){
-        if(field=="移入时间"){
-            DateTime t;
-            return DateTime.TryParseExact(e.Stamp,"yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture,DateTimeStyles.None,out t)?t.Date:DateTime.MinValue;
-        }
         long ticks=field=="创建时间"?e.Created:e.Ticks;
         return ticks<=0?DateTime.MinValue:new DateTime(ticks,DateTimeKind.Utc).ToLocalTime().Date;
     }
@@ -91,8 +116,10 @@ public partial class View {
         }
         return true;
     }
-    void Filter(){
-        if(loading || page>2 || approved!=null)return;
+    void Filter(){ApplyFilters(false);}
+    void ApplyFilters(bool preserveSelection){
+        if(loading || page>1)return;
+        if(searchDelay!=null)searchDelay.Stop();filterPending=false;
         Show("TimeTools",ranged);Show("Custom",ranged&&Combo("Range").SelectedIndex==9);
         foreach(string id in new[]{"AnyTime","RangeTime"}){
             bool active=(id=="RangeTime")==ranged;
@@ -109,33 +136,43 @@ public partial class View {
         bool exact=Combo("MatchMode").SelectedIndex==1;
         int size=Combo("SizeRange").SelectedIndex;
         var kind=Combo("Filter").SelectedIndex<=0?null:(string)Combo("Filter").SelectedItem;
+        int[] totals=new int[4];
         visible=new List<Entry>();
         foreach(var e in all){
-            e.Pick=false;
+            if(!preserveSelection)e.Pick=false;
             if(!valid || (kind!=null && kind!=e.Kind) || !SizeMatches(e.Bytes,size))continue;
             var date=FileDate(e,field);
             if(ranged && (date<from || date>to))continue;
-            if(TextMatches(e,q,exact,date))visible.Add(e);
+            if(!TextMatches(e,q,exact,date))continue;
+            totals[0]++;totals[e.Rank]++;
+            if(rankFilter==0||rankFilter==e.Rank)visible.Add(e);
+            else e.Pick=false;
         }
         if(table.Columns.Count>0 && (string)table.Columns.Last().Header!=field){
             table.Columns.RemoveAt(table.Columns.Count-1);
-            table.Columns.Add(field=="创建时间"?Column(field,"CreatedWhen",153,"Created"):
-                field=="移入时间"?Column(field,"Stamp",157):Column(field,"When",153,"Ticks"));
+            table.Columns.Add(field=="创建时间"?Column(field,"CreatedWhen",151,"Created"):Column(field,"When",151,"Ticks"));
         }
-        table.ItemsSource=visible;
-        table.Items.Refresh();
-        Txt("TableTitle").Text=new[]{"待复核","大文件","可还原"}[page]+"  "+visible.Count.ToString("N0");
+        table.ItemsSource=visible;table.Items.Refresh();
+        string[] labels={"全部","建议清理","需确认","建议保留"};
+        for(int i=0;i<4;i++){
+            var btn=Btn(rankTabs[i]);
+            btn.Background=Color(i==rankFilter?"#DFF4EE":"Transparent");
+            btn.Foreground=Color(i==rankFilter?"#006B5B":"#526B7D");
+            btn.FontWeight=i==rankFilter?FontWeights.SemiBold:FontWeights.Normal;
+            btn.Content=labels[i]+"  "+totals[i].ToString("N0");
+        }
+        int n=(ranged?1:0)+(size>0?1:0)+(kind!=null?1:0)+(exact?1:0);
+        Btn("ToggleFilters").Content=n>0?"筛选  "+n:"筛选";
+        Btn("ToggleFilters").Foreground=Color(n>0?"#007968":"#50687A");
         long total=visible.Sum(e=>e.Bytes);
-        string count=visible.Count.ToString("N0");
-        bool filtering=ranged || size>0 || q.Length>0 || kind!=null;
-        string label=filtering?"筛选结果大小":new[]{"候选文件大小","大文件总计","回收站占用"}[page];
-        string note=filtering?"已筛出 "+count+" / "+all.Count.ToString("N0")+" 个文件":
-            count+new[]{" 个文件待复核"," 个文件 ≥ 1 MB"," 个文件"}[page];
-        Metric(1,label,page!=2 && displayed.Time==""?"—":Store.Size(total),note);
-        Txt("TableTitle").ToolTip="筛选结果合计 "+Store.Size(total)+"，全部 "+all.Count.ToString("N0")+" 个";
+        bool filtering=ranged||size>0||q.Length>0||kind!=null||rankFilter>0;
+        Metric(1,filtering?"筛选结果":page==0?"候选文件":"大文件合计",
+               displayed==null||String.IsNullOrEmpty(displayed.Time)?"—":Store.Size(total),
+               visible.Count.ToString("N0")+(page==0?" 个文件":" 项 ≥ 1 MB"));
+        bool any=all.Count>0;
         Show("Empty",visible.Count==0);
-        Txt("EmptyTitle").Text=all.Count>0?"没有匹配结果":new[]{"暂无待复核文件","还没有大文件记录","拾空回收站为空"}[page];
-        Txt("EmptyTip").Text=all.Count>0?"调整条件或点击「重置筛选」":new[]{"点击「立即检查」按当前规则扫描","点击「扫描目录」或导入已有 CSV","从磁盘检查移入的文件会出现在这里"}[page];
+        Txt("EmptyTitle").Text=any?"没有匹配结果":page==0?"暂无待复核文件":"还没有分析结果";
+        Txt("EmptyTip").Text=any?"切换建议分类，或在「筛选」中重置条件":page==0?"点击「立即检查」扫描全部日期":"点击「扫描目录」或导入已有 CSV";
         Counts();
     }
 }
