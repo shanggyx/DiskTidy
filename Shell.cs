@@ -123,6 +123,9 @@ public partial class View {
         };
         Txt("InstallFolder").Text="程序目录    "+AppDomain.CurrentDomain.BaseDirectory;
         Txt("ReleaseVersion").Text="当前版本   v"+Program.Version;
+        AddRelease("0.4.3","单击复制路径，双击打开",
+            "在「空间排行」单击一行即可复制完整路径。右下角的「复制路径」按钮仍可使用。",
+            "双击文件用 Windows 默认应用打开，双击文件夹直接进入目录。双击不会改动剪贴板。");
         AddRelease("0.4.2","按版本查看更新日志",
             "点击左侧版本即可查看详情。首次打开时显示当前版本。",
             "用上下键切换，Home 跳到最新版本，End 跳到最早版本。",

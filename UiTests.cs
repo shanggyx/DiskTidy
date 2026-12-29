@@ -3,6 +3,7 @@ using System.Linq;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -18,6 +19,11 @@ public partial class View {
             token.ThrowIfCancellationRequested();return "";
         });
     }
+    internal uint RankClipboardVersion;
+    uint GetClipboardSequenceNumber(){return RankClipboardVersion;}
+    internal bool RankCopyPending {get{return rankCopyDelay.IsEnabled;}}
+    internal Action<string> CaptureRankCopy;
+    internal Action<System.Diagnostics.ProcessStartInfo> CaptureRankOpen;
     internal void Direct(){RemoveSelected(true);}
     internal string[] NotesAt(int index){return versions[index].Changes;}
     internal string BadgeAt(int index){return versions[index].Badge;}
@@ -144,6 +150,105 @@ public static class UiTests {
         if(v.Find<Border>("Shade").Visibility==Visibility.Visible||!File.Exists(file))throw new Exception("import shortcut exposed");
         File.AppendAllText(log,"PASS imported CSV read-only even through direct shortcut.\n");
     }
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+    static void CheckRankActions(Window w,View v,string log){
+        string folder=Path.Combine(Store.Data,"示例 项目, A & B");
+        Directory.CreateDirectory(folder);
+        string file=Path.Combine(folder,"报价 100% & 文档.txt");
+        File.WriteAllText(file,"QA");
+        var report=new Snapshot{Origin=Store.Data,Time=Store.Now,AllDates=true};
+        var space=new SpaceBuilder(report.Origin);
+        space.Add(file,2000000,"2000000","0");
+        space.Add(Path.Combine(Store.Data,"已移动.bin"),1500000,"1500000","0");
+        report.Usage=space.Finish(System.Threading.CancellationToken.None);
+        Store.Write(Store.FileOf("report.json"),report);
+        v.Navigate(2);w.UpdateLayout();
+        var list=v.Find<ListBox>("Ranking");
+        var notice=v.Find<TextBlock>("RankGesture");
+        var button=v.Find<Button>("CopyRanked");
+        int copies=0,opens=0;
+        string path=null;
+        System.Diagnostics.ProcessStartInfo request=null;
+        v.CaptureRankCopy=full=>{copies++;path=full;};
+        v.CaptureRankOpen=info=>{opens++;request=info;};
+        Action wait=()=>{
+            var frame=new DispatcherFrame();
+            var timer=new DispatcherTimer(DispatcherPriority.ApplicationIdle){Interval=TimeSpan.FromMilliseconds(GetDoubleClickTime()+50)};
+            timer.Tick+=(s,e)=>{timer.Stop();frame.Continue=false;};
+            timer.Start();Dispatcher.PushFrame(frame);
+        };
+        // Exercise the actual row visuals and WPF event routes without device input.
+        Func<int,double,UIElement> target=(index,x)=>{
+            w.UpdateLayout();
+            var row=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
+            Point pt=row.TranslatePoint(new Point(row.ActualWidth*x,row.ActualHeight/2),list);
+            var hit=list.InputHitTest(pt) as UIElement;
+            if(hit==null||ItemsControl.ContainerFromElement(list,hit)!=row)throw new Exception("missing row hit");
+            return hit;
+        };
+        Action<UIElement,UIElement,int> tap=(a,b,count)=>{
+            var down=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left);
+            typeof(MouseButtonEventArgs).GetProperty("ClickCount").SetValue(down,count,null);
+            down.RoutedEvent=Mouse.PreviewMouseDownEvent;a.RaiseEvent(down);
+            down.RoutedEvent=Mouse.MouseDownEvent;a.RaiseEvent(down);
+            var up=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left);
+            up.RoutedEvent=Mouse.PreviewMouseUpEvent;b.RaiseEvent(up);
+            up.RoutedEvent=Mouse.MouseUpEvent;b.RaiseEvent(up);
+        };
+        Action<int,double> single=(i,x)=>{var p=target(i,x);tap(p,p,1);};
+        Action<int,double> twice=(i,x)=>{var p=target(i,x);tap(p,p,1);tap(p,p,2);};
+        Action<string> checkLaunch=expected=>{
+            if(request==null||!request.UseShellExecute||request.FileName!=expected||request.ErrorDialog||
+               request.Arguments!=""||request.Verb!="")throw new Exception("default action did not receive exact path "+notice.Text);
+            request=null;
+        };
+        if(list.Items.Count!=2||button.IsEnabled)throw new Exception("unexpected rank data");
+        single(0,.15);
+        if(list.SelectedIndex!=0||!button.IsEnabled||copies!=0)throw new Exception("single click didn't select or copied too early "+list.SelectedIndex);
+        wait();
+        if(copies!=1||opens!=0||path!=file||notice.Text!="已复制完整路径")throw new Exception("file copy "+notice.Text);
+        single(0,.55);wait();
+        if(copies!=2||opens!=0||path!=file)throw new Exception("repeat click on bar");
+        twice(0,.88);
+        checkLaunch(file);
+        if(copies!=2||opens!=1||v.RankCopyPending)throw new Exception("file double click changed clipboard");
+        var handler=v.CaptureRankOpen;
+        v.CaptureRankOpen=info=>{throw new System.ComponentModel.Win32Exception(1155);};
+        twice(0,.5);v.CaptureRankOpen=handler;
+        if(notice.Text!="未设置默认应用"||v.RankCopyPending)throw new Exception("file association error");
+        var writer=v.CaptureRankCopy;
+        v.CaptureRankCopy=full=>{throw new System.Runtime.InteropServices.COMException();};
+        Click(v,"CopyRanked");v.CaptureRankCopy=writer;
+        if(!notice.Text.Contains("剪贴板正忙"))throw new Exception("clipboard error");
+        single(0,.48);v.RankClipboardVersion++;wait();
+        if(!notice.Text.Contains("未覆盖")||copies!=2)throw new Exception("new clipboard overwritten");
+        tap(list,list,1);
+        var right=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Right);
+        right.RoutedEvent=Mouse.PreviewMouseDownEvent;target(0,.25).RaiseEvent(right);
+        right.RoutedEvent=Mouse.PreviewMouseUpEvent;target(0,.25).RaiseEvent(right);
+        if(v.RankCopyPending||copies!=2||opens!=1)throw new Exception("empty space or right click");
+        File.AppendAllText(log,"PASS clipboard contention, newer clipboard contents, missing default application, empty space and right click\n");
+        twice(1,.4);
+        if(!notice.Text.Contains("找不到文件")||opens!=1)throw new Exception("stale file "+notice.Text);
+        single(0,.3);Click(v,"CopyRanked");
+        if(copies!=3||path!=file||v.RankCopyPending)throw new Exception("explicit copy duplicated");
+        tap(target(0,.57),target(1,.7),1);
+        if(v.RankCopyPending)throw new Exception("drag between rows");
+        list.SelectedIndex=1;
+        if(copies!=3||opens!=1||v.RankCopyPending)throw new Exception("drag or keyboard selection performed an action");
+        single(0,.6);Click(v,"RankFolders");
+        if(copies!=3||list.Items.Count!=1||v.RankCopyPending)throw new Exception("stale copy across tabs");
+        single(0,.2);wait();
+        if(copies!=4||path!=folder||opens!=1)throw new Exception("folder single click");
+        twice(0,.56);checkLaunch(folder);
+        if(copies!=4||opens!=2||v.RankCopyPending)throw new Exception("folder double click changed clipboard");
+        v.Find<CheckBox>("TopLevelOnly").IsChecked=true;
+        twice(0,.83);checkLaunch(folder);
+        if(copies!=4||opens!=3||v.RankCopyPending)throw new Exception("top level folder double click");
+        single(0,.25);v.Navigate(3);
+        if(copies!=4||opens!=3||v.RankCopyPending)throw new Exception("stale click on navigation");
+        File.AppendAllText(log,"PASS private ranking file/folder clicks, exact default shell request, copy button, no duplicate copies, drag, stale path, view switches. No shell or clipboard write.\n");
+    }
     public static int Probe(string desktop){
         var buf=new StringBuilder(512);int needed;
         string log=Path.Combine(Store.Home,"QA","window.txt");
@@ -167,7 +272,7 @@ public static class UiTests {
                 File.AppendAllText(log,"PASS 64 DIP, draggable caption, buttons, resize area\n");
                 CheckNavigationFocus(view,log);
                 CheckReleaseKeys(w,view,log);
-                CheckFolders(w,view,log);LiveFileTest(view,log);
+                CheckFolders(w,view,log);LiveFileTest(view,log);CheckRankActions(w,view,log);
                 Click(view,"Maximize");
                 if(w.WindowState!=WindowState.Maximized)throw new Exception("maximize");
                 w.UpdateLayout();
@@ -371,9 +476,13 @@ public static class UiTests {
             if(list.Items.Count!=10||((RankingRow)list.Items[0]).Name!="展览记录 · 4K.mov"||!((RankingRow)list.Items[0]).Share.EndsWith("%"))
                 throw new Exception("physical ranking or inherited list filter");
             Render(view.Root,"rank-files",1536,824);Render(view.Root,"rank-files-small",960,635);
+            if(view.Find<TextBlock>("RankGesture").ActualWidth<120)throw new Exception("interaction hint clipped");
             list.SelectedIndex=0;
             if(!view.Find<Button>("CopyRanked").IsEnabled||!((RankingRow)list.SelectedItem).Detail.Contains(report.Origin))
                 throw new Exception("ranking path or copy");
+            view.CaptureRankCopy=full=>{};
+            Click(view,"CopyRanked");
+            Render(view.Root,"rank-copied",1536,824);
             view.Find<ComboBox>("UsageLimit").SelectedIndex=0;
             if(list.Items.Count!=5||list.SelectedItem!=null)throw new Exception("Top 5");
             view.Find<ComboBox>("UsageMode").SelectedIndex=1;

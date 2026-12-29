@@ -383,7 +383,11 @@
         <Setter Property="FocusVisualStyle" Value="{StaticResource focusRing}"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="AutomationProperties.Name" Value="{Binding Accessible}"/>
+        <Setter Property="AutomationProperties.HelpText" Value="单击复制完整路径，双击用 Windows 默认方式打开"/>
+        <Setter Property="ToolTip" Value="{Binding Detail}"/>
+        <Setter Property="ToolTipService.ShowDuration" Value="25000"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
          <Border Background="{TemplateBinding Background}" CornerRadius="7" Margin="7,0"><ContentPresenter/></Border>
         </ControlTemplate></Setter.Value></Setter>
@@ -395,7 +399,7 @@
       </ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <Grid Margin="13,0,14,0" Height="54" ToolTip="{Binding Detail}" ToolTipService.ShowDuration="25000">
+        <Grid Margin="13,0,14,0" Height="54">
          <Grid.ColumnDefinitions>
           <ColumnDefinition Width="37"/><ColumnDefinition Width="1.04*"/><ColumnDefinition Width="1.2*"/>
           <ColumnDefinition Width="100"/><ColumnDefinition Width="99"/>
@@ -425,6 +429,7 @@
      <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#E6EDF1" Padding="21,11,15,11">
       <DockPanel>
        <Button Name="CopyRanked" DockPanel.Dock="Right" Style="{StaticResource mini}" Foreground="#007565" Content="复制路径" ToolTip="复制选中项的完整路径"/>
+       <TextBlock Name="RankGesture" DockPanel.Dock="Right" Style="{StaticResource caption}" FontSize="12" VerticalAlignment="Center" Margin="0,0,9,0"/>
        <TextBlock Name="UsageHint" Style="{StaticResource caption}" FontSize="12" VerticalAlignment="Center" Margin="0,0,14,0"/>
       </DockPanel>
      </Border>
@@ -626,7 +631,7 @@
    </ScrollViewer>
   </Grid>
   <Grid Name="Releases" Margin="0,22,0,0" MaxWidth="884" Visibility="Collapsed">
-   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition MaxHeight="452"/></Grid.RowDefinitions>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition MaxHeight="490"/></Grid.RowDefinitions>
    <DockPanel Margin="1,0,1,18">
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
      <Button Name="ShowSource" Content="查看当前版源码" Margin="0,0,10,0" Style="{StaticResource link}" Padding="10,7"/>

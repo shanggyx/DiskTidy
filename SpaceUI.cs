@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Input;
+using System.Windows.Threading;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
@@ -44,13 +48,112 @@ public partial class View {
         Btn("UsageRefresh").Click+=(s,e)=>{
             if(ranked!=null&&ranked.Imported)Import();else Go();
         };
-        list.SelectionChanged+=(s,e)=>Btn("CopyRanked").IsEnabled=list.SelectedItem is RankingRow;
-        Btn("CopyRanked").Click+=(s,e)=>{
-            var item=list.SelectedItem as RankingRow;
-            if(item==null)return;
-            try{Clipboard.SetText(item.Full);Tell("已复制完整路径。");}
-            catch{Tell("剪贴板正忙，请稍后再试。",true);}
+        WireRankActions(list);
+    }
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+#if !QA
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+#endif
+    readonly DispatcherTimer rankCopyDelay=new DispatcherTimer();
+    readonly DispatcherTimer rankNoticeDelay=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2.5)};
+    RankingRow pressedRank,pendingRank;
+    Point rankStart;
+    bool openRank;
+    uint clipboardAtClick;
+    static RankingRow RankAt(ListBox list,DependencyObject source){
+        var row=source==null?null:ItemsControl.ContainerFromElement(list,source) as ListBoxItem;
+        return row==null?null:row.Content as RankingRow;
+    }
+    void CancelRankClick(){
+        rankCopyDelay.Stop();
+        pressedRank=pendingRank=null;
+        openRank=false;
+    }
+    void WireRankActions(ListBox list){
+        rankNoticeDelay.Tick+=(s,e)=>RankNotice();
+        rankCopyDelay.Tick+=(s,e)=>{
+            var row=pendingRank;
+            CancelRankClick();
+            if(page!=2 || approved!=null || row==null || row!=list.SelectedItem)return;
+            if(clipboardAtClick!=GetClipboardSequenceNumber())RankNotice("剪贴板已更新，未覆盖");
+            else CopyRank(row);
         };
+        // Let WPF select the item normally. Selection changes alone (keyboard, refresh) are not clicks.
+        list.SelectionChanged+=(s,e)=>{
+            if(pendingRank!=null && pendingRank!=list.SelectedItem)CancelRankClick();
+            Btn("CopyRanked").IsEnabled=list.SelectedItem is RankingRow;
+            RankNotice();
+        };
+        list.IsVisibleChanged+=(s,e)=>{if(!list.IsVisible){CancelRankClick();RankNotice();}};
+        list.PreviewMouseDown+=(s,e)=>{
+            var row=RankAt(list,e.OriginalSource as DependencyObject);
+            bool twice=e.ClickCount==2 && row!=null && row==pendingRank;
+            CancelRankClick();
+            if(row==null || e.ChangedButton!=MouseButton.Left || e.ClickCount>2 || approved!=null)return;
+            RankNotice();
+            pressedRank=row;openRank=twice;rankStart=e.GetPosition(list);
+        };
+        list.PreviewMouseMove+=(s,e)=>{
+            if(pressedRank==null)return;
+            Vector distance=e.GetPosition(list)-rankStart;
+            if(Math.Abs(distance.X)>SystemParameters.MinimumHorizontalDragDistance ||
+               Math.Abs(distance.Y)>SystemParameters.MinimumVerticalDragDistance)CancelRankClick();
+        };
+        list.PreviewMouseUp+=(s,e)=>{
+            if(e.ChangedButton!=MouseButton.Left || pressedRank==null)return;
+            var row=pressedRank;
+            bool open=openRank;
+            CancelRankClick();
+            if(page!=2 || approved!=null || row!=list.SelectedItem ||
+               row!=RankAt(list,e.OriginalSource as DependencyObject))return;
+            if(open){OpenRank(row);return;}
+            // Wait for the user's Windows double-click interval. Never undo a newer clipboard change.
+            pendingRank=row;clipboardAtClick=GetClipboardSequenceNumber();
+            rankCopyDelay.Interval=TimeSpan.FromMilliseconds(GetDoubleClickTime());
+            rankCopyDelay.Start();
+        };
+        Btn("CopyRanked").Click+=(s,e)=>{
+            CancelRankClick();
+            var row=list.SelectedItem as RankingRow;
+            if(row!=null)CopyRank(row);
+        };
+    }
+    void RankNotice(string text=null,bool warning=false){
+        rankNoticeDelay.Stop();
+        var message=Txt("RankGesture");
+        message.Text=text??"单击复制路径  ·  双击打开";
+        message.Foreground=Color(text==null?"#536C7F":warning?"#A13F23":"#007565");
+        if(text!=null)rankNoticeDelay.Start();
+    }
+    void CopyRank(RankingRow row){
+        try{
+#if QA
+            CaptureRankCopy(row.Full);
+#else
+            Clipboard.SetText(row.Full);
+#endif
+            RankNotice("已复制完整路径");
+        }catch{RankNotice("剪贴板正忙，请重试",true);}
+    }
+    void OpenRank(RankingRow row){
+        try{
+            string path=Store.Local(row.Full);
+            if(!String.Equals(path,row.Full,StringComparison.OrdinalIgnoreCase)){
+                RankNotice("路径无效，请重新扫描",true);return;
+            }
+            if(folders ? !Directory.Exists(path) : !File.Exists(path)){
+                RankNotice(folders?"找不到文件夹或无法访问":"找不到文件或无法访问",true);return;
+            }
+            // The shell chooses the registered default verb. Pass only the exact local path.
+            var info=new ProcessStartInfo(path){UseShellExecute=true,ErrorDialog=false};
+#if QA
+            CaptureRankOpen(info);
+#else
+            using(var process=Process.Start(info)){}
+#endif
+        }catch(System.ComponentModel.Win32Exception ex){
+            RankNotice(ex.NativeErrorCode==1155?"未设置默认应用":ex.NativeErrorCode==1223?"已取消打开":"无法打开，请检查关联或权限",true);
+        }catch(Exception){RankNotice("无法打开，请检查路径或权限",true);}
     }
     void BindUsage(Snapshot data,bool reading=false,string error=null){
         ranked=data;
@@ -74,6 +177,7 @@ public partial class View {
     }
     void DrawUsage(){
         if(page!=2 || settingUsage)return;
+        CancelRankClick();RankNotice();
         var list=Find<ListBox>("Ranking");
         var index=ranked==null?null:ranked.Usage;
         bool hasData=ranked!=null&&!String.IsNullOrEmpty(ranked.Time);
@@ -123,6 +227,7 @@ public partial class View {
         list.ItemsSource=rows;
         if(rows.Count>0)list.ScrollIntoView(rows[0]);
         Btn("CopyRanked").IsEnabled=false;
+        Show("RankGesture",rows.Count!=0);
         Txt("UsageOrder").Text=rows.Count==0?"":metric+"降序    ·    "+(nested?"文件数":old?"占大文件合计":"占比");
         string hint=nested?"文件夹大小包含子目录，父子目录的数值不能相加。":
             direct?"占比按扫描范围内的全部文件计算，包含根目录下的文件。":"横条以最大文件为基准，占比按全部文件计算。";
