@@ -15,6 +15,18 @@
   </ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style TargetType="Button" x:Key="browseFolder" BasedOn="{StaticResource {x:Type Button}}">
+ <Setter Property="Padding" Value="13,8"/><Setter Property="Margin" Value="9,0,0,0"/>
+ <Setter Property="Foreground" Value="#006B5B"/><Setter Property="Background" Value="#DDF5EE"/>
+ <Setter Property="Content" Value="选择文件夹"/>
+ <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+  <StackPanel Orientation="Horizontal">
+   <Path Data="M1,4 Q1,2 3,2 H7 L9,4 H16 Q18,4 18,6 V7 H1 Z M1,7 H18 V14 Q18,16 16,16 H3 Q1,16 1,14 Z"
+     Stroke="#007968" StrokeThickness="1.35" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
+   <TextBlock Text="{Binding}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#006B5B"/>
+  </StackPanel>
+ </DataTemplate></Setter.Value></Setter>
+</Style>
 <Style TargetType="Button" x:Key="primary" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{StaticResource accent}"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="21,10"/></Style>
 <Style TargetType="Button" x:Key="nav" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#C5D3DF"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Margin" Value="0,3"/><Setter Property="Padding" Value="15,13"/></Style>
 <Style TargetType="TextBlock" x:Key="caption"><Setter Property="Foreground" Value="{StaticResource muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
@@ -243,8 +255,11 @@
      <StackPanel Name="EnginePanel" Visibility="Collapsed">
     <Border Style="{StaticResource card}" Margin="0"><StackPanel>
      <TextBlock Text="WinDirStat 联动" FontSize="16" FontWeight="SemiBold"/>
-     <TextBlock Text="填写一个目录或盘符，例如 E:\。保存后每次检查都会额外分析该目录，留空可关闭联动。" Style="{StaticResource caption}" Margin="0,7,0,10"/>
-     <TextBox Name="ReportRoot"/>
+     <TextBlock Text="选择或输入文件夹或本机盘符。保存后每次检查都会分析此目录，清空路径可关闭联动。" Style="{StaticResource caption}" Margin="0,7,0,10"/>
+     <DockPanel>
+      <Button Name="BrowseRule" DockPanel.Dock="Right" Style="{StaticResource browseFolder}" AutomationProperties.Name="选择 WinDirStat 联动目录"/>
+      <TextBox Name="ReportRoot" AutomationProperties.Name="WinDirStat 联动目录"/>
+     </DockPanel>
      <CheckBox Name="LinkedTemps" Content="同时复核此目录里的 .tmp 和 .temp 文件（仅限专用子目录，不支持整盘）" Margin="0,12,0,0"/>
      <TextBlock Name="Engine" Style="{StaticResource caption}" Margin="0,8,0,0"/>
     </StackPanel></Border>
@@ -319,7 +334,24 @@
     <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Padding="3,4"/></DataTemplate></ListBox.ItemTemplate>
    </ListBox>
    <CheckBox Name="Acknowledge" Margin="0,15,0,0" Foreground="#9C371F" FontWeight="SemiBold" Visibility="Collapsed"/>
-   <TextBox Name="Input" Margin="0,10,0,0"/>
+   <DockPanel Name="InputRow" Margin="0,5,0,0" Visibility="Collapsed">
+    <Button Name="BrowseScan" DockPanel.Dock="Right" Style="{StaticResource browseFolder}" AutomationProperties.Name="选择扫描目录" Visibility="Collapsed"/>
+    <Grid>
+     <TextBox Name="Input" MinHeight="36"/>
+     <TextBlock Name="FolderHint" Foreground="#74889A" VerticalAlignment="Center" Margin="12,0,4,0" IsHitTestVisible="False" Text="例如 D:\Downloads">
+      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+         <Condition Binding="{Binding ElementName=Input,Path=Text}" Value=""/>
+         <Condition Binding="{Binding ElementName=BrowseScan,Path=Visibility}" Value="Visible"/>
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Visibility" Value="Visible"/>
+       </MultiDataTrigger></Style.Triggers>
+      </Style></TextBlock.Style>
+     </TextBlock>
+    </Grid>
+   </DockPanel>
+   <TextBlock Name="FolderError" Margin="0,8,0,0" Foreground="#A13F23" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed"/>
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
     <Button Name="Cancel" Content="取消" Margin="0,0,10,0"/><Button Name="OK" Style="{StaticResource primary}"/>
    </StackPanel>

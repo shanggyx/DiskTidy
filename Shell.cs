@@ -97,7 +97,10 @@ public partial class View {
         Txt("BinFolder").Text="拾空回收站    "+Store.Vault;
         Txt("InstallFolder").Text="程序目录    "+AppDomain.CurrentDomain.BaseDirectory;
         Txt("ReleaseVersion").Text="当前版本   v"+Program.Version;
-        AddRelease(Program.Version,"修复首次连接 GitHub 失败",
+        AddRelease("0.3.3","选择扫描目录",
+            "「扫描目录」可以打开系统文件夹选择器，也可以直接粘贴路径。点「开始分析」后才扫描。",
+            "「设置 → WinDirStat」也支持选择联动目录。按版本在 GitHub 同步发布源码和增量包。");
+        AddRelease("0.3.2","修复首次连接 GitHub 失败",
             "在发出请求前初始化 TLS 连接，修复部分 Windows 电脑首次检查更新时的握手失败。");
         AddRelease("0.3.1","GitHub 远端更新",
             "点击「检查更新」获取 GitHub 最新正式版，确认后下载签名增量包。检查失败时保留当前版本。",

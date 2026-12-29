@@ -2,7 +2,8 @@
 # Post-release smoke test. Both clients are QA builds from this source tree.
 # The older version number exercises the update prompt even when the actual
 # previous release has a network bug. Verify.ps1 tests actual signed old modules.
-param([version]$Previous='0.3.1',[version]$Current='0.3.2')
+param([version]$Previous=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).previous),
+      [version]$Current=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version))
 $ErrorActionPreference='Stop'
 $homeDir='F:\UserData\DiskTidy'
 $qa="$homeDir\QA"
@@ -23,13 +24,13 @@ $result=Get-Item -LiteralPath "$downloadDir\check.txt"
 if($result.LastWriteTimeUtc -lt $start -or !(Get-Content -LiteralPath $result.FullName -Raw).StartsWith("GitHub $v ")){throw 'GitHub 最新版本与待验版本不同'}
 Get-Content -LiteralPath $result.FullName
 if((Get-FileHash -LiteralPath "$downloadDir\DiskTidy-$v.dtu").Hash -ne (Get-FileHash -LiteralPath "$dist\DiskTidy-$v.dtu").Hash){throw '远端更新包与发布的内容不同'}
-foreach($item in @('latest.json','SHA256SUMS.txt',"DiskTidy-$v-Setup.exe","DiskTidy-$v-full.zip")){
+foreach($item in @('latest.json','SHA256SUMS.txt',"DiskTidy-$v-Setup.exe","DiskTidy-$v-full.zip","DiskTidy-$v-source.zip")){
     $url="https://github.com/shanggyx/DiskTidy/releases/latest/download/$item"
     $response=Invoke-WebRequest -Uri $url -UserAgent 'DiskTidy-Release-Validation' -TimeoutSec 40 -PassThru -OutFile "$downloadDir\$item"
     if((Get-FileHash -LiteralPath "$downloadDir\$item").Hash -ne (Get-FileHash -LiteralPath "$dist\$item").Hash){throw "公开下载校验失败 $item"}
     "$item HTTP $($response.StatusCode) matched"
 }
-"PASS anonymous public GitHub latest, manifest signature and all five downloads"
+"PASS anonymous public GitHub latest, manifest signature and all six downloads"
 
 $oldQA="$qa\release-$old"
 $folder="$qa\live-test-$([Guid]::NewGuid().ToString('N'))"

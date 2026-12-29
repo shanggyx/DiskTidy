@@ -1,9 +1,10 @@
 ﻿#Requires -Version 7.2
-param([version]$Version='0.3.2')
+param([version]$Version=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version))
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $base='F:\UserData\DiskTidy'
 $qa="$base\QA"
+if (!(Test-Path -LiteralPath "$base\Build") -or !(Test-Path -LiteralPath $qa)){throw '请先运行 Build.ps1。'}
 $env:TEMP=$env:TMP="$base\Build"
 $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 & "$fx\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /out:"$qa\checks.exe" Core.cs Vault.cs Reports.cs Schedule.cs Checks.cs

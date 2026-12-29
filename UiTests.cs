@@ -21,6 +21,79 @@ public static class UiTests {
         int result=SendMessage(new WindowInteropHelper(w).Handle,0x84,IntPtr.Zero,new IntPtr(packed)).ToInt32();
         if(result!=expected)throw new Exception(target.Name+" hit "+result+" expected "+expected);
     }
+    delegate bool WindowVisitor(IntPtr handle,IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint id,WindowVisitor visit,IntPtr data);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr handle,uint relation);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr handle,StringBuilder name,int max);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr handle,int id);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr handle,uint message,IntPtr wp,IntPtr lp);
+
+    // Called only by Probe after it verifies a unique, isolated desktop. Address
+    // the owned dialog of this thread directly. No pointer, keyboard or foreground APIs.
+    static void PickInPrivateWindow(Window w,View view,string button,bool cancel){
+        IntPtr owner=new WindowInteropHelper(w).Handle;
+        if(owner==IntPtr.Zero)throw new Exception("no picker owner");
+        bool acted=false;
+        int ticks=0;
+        var timer=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(180)};
+        timer.Tick+=(s,e)=>{
+            if(++ticks<3)return;
+            EnumThreadWindows(GetCurrentThreadId(),(handle,unused)=>{
+                if(!IsWindowVisible(handle)||GetWindow(handle,4)!=owner)return true;
+                var name=new StringBuilder(50);GetClassName(handle,name,50);
+                if(name.ToString()!="#32770")return true;
+                int id=cancel?2:1;
+                IntPtr child=GetDlgItem(handle,id);
+                if(child==IntPtr.Zero || !IsWindowVisible(child))return true;
+                acted=PostMessage(handle,0x111,new IntPtr(id),child);
+                if(acted)timer.Stop();
+                return false;
+            },IntPtr.Zero);
+        };
+        timer.Start();
+        try{Click(view,button);}finally{timer.Stop();}
+        if(!acted)throw new Exception("Owned directory picker did not open: "+view.Find<TextBlock>("FolderError").Text);
+    }
+    static void CheckFolders(Window w,View view,string log){
+        string path=Path.Combine(Store.Data,"临时 空格,选择测试");
+        Directory.CreateDirectory(path);
+        File.WriteAllBytes(Path.Combine(path,"示例文件.bin"),new byte[1048579]);
+        var input=view.Find<TextBox>("Input");
+        view.Navigate(1);Click(view,"Go");w.UpdateLayout();
+        if(view.Find<Button>("OK").IsEnabled || !view.Find<Button>("BrowseScan").IsVisible)
+            throw new Exception("empty scan prompt");
+        input.Text="relative";Click(view,"OK");
+        if(!view.Find<TextBlock>("FolderError").IsVisible || !view.Find<Border>("Shade").IsVisible)
+            throw new Exception("invalid path dismissed");
+        input.Text=Path.Combine(path,"不存在");
+        string before=input.Text;
+        PickInPrivateWindow(w,view,"BrowseScan",true);
+        if(input.Text!=before || !view.Find<Border>("Shade").IsVisible)throw new Exception("cancel changed scan target");
+        File.AppendAllText(log,"PASS native scan picker opens with owner, cancel preserves input.\n");
+        PickInPrivateWindow(w,view,"BrowseScan",false);
+        if(!String.Equals(input.Text,path,StringComparison.OrdinalIgnoreCase) ||
+           !view.Find<Border>("Shade").IsVisible || File.Exists(Store.FileOf("report.json")))
+            throw new Exception("unexpected selection "+input.Text+" / "+view.Find<TextBlock>("FolderError").Text);
+        File.AppendAllText(log,"PASS selected an existing directory with spaces, Chinese and comma. No early scan.\n");
+        Click(view,"OK");
+        if(Jobs.Report.Seen!=1 || Jobs.Report.Items.Count!=1 || Jobs.Report.Items[0].Name!="示例文件.bin" ||
+            !String.IsNullOrEmpty(Jobs.Settings.ReportRoot))
+            throw new Exception("one-time analysis "+view.Find<TextBlock>("Status").Text);
+        File.AppendAllText(log,"PASS real WinDirStat scan after confirmation. Settings unchanged.\n");
+        view.Navigate(4);Click(view,"EngineTab");w.UpdateLayout();
+        var rule=view.Find<TextBox>("ReportRoot");
+        rule.Text=before;PickInPrivateWindow(w,view,"BrowseRule",false);
+        if(!String.Equals(rule.Text,path,StringComparison.OrdinalIgnoreCase) || !String.IsNullOrEmpty(Jobs.Settings.ReportRoot))
+            throw new Exception("settings selection changed persisted values");
+        Click(view,"Go");
+        if(!String.Equals(Jobs.Settings.ReportRoot,path,StringComparison.OrdinalIgnoreCase))throw new Exception("selection not saved");
+        view.Navigate(1);Click(view,"Go");
+        if(!String.Equals(input.Text,path,StringComparison.OrdinalIgnoreCase))throw new Exception("missed saved default");
+        input.Text="  \""+path+"\" ";Click(view,"OK");
+        if(view.Find<Border>("Shade").IsVisible || Jobs.Report.Seen!=1)throw new Exception("manual path");
+        File.AppendAllText(log,"PASS settings selection waits for Save. Quoted manual input works.\n");
+    }
     public static int Probe(string desktop){
         var buf=new StringBuilder(512);int needed;
         string log=Path.Combine(Store.Home,"QA","window.txt");
@@ -42,6 +115,7 @@ public static class UiTests {
                 }
                 VerifyHit(w,top,290,1,12);
                 File.AppendAllText(log,"PASS 64 DIP, draggable caption, buttons, resize area\n");
+                CheckFolders(w,view,log);
                 Click(view,"Maximize");
                 if(w.WindowState!=WindowState.Maximized)throw new Exception("maximize");
                 w.UpdateLayout();
@@ -108,7 +182,7 @@ public static class UiTests {
             Click(v,"SelectShown");Click(v,n==0?"Act":"Second");
             if(n==1){
                 Click(v,"OK");
-                if(v.Find<Button>("OK").IsEnabled)throw new Exception("unguarded purge");
+                if(v.Find<Button>("OK").IsEnabled || v.Find<Button>("BrowseScan").Visibility==Visibility.Visible)throw new Exception("unguarded purge");
                 v.Find<TextBox>("Input").Text="删除";
                 if(v.Find<Button>("OK").IsEnabled)throw new Exception("missing check");
                 v.Find<CheckBox>("Acknowledge").IsChecked=true;
@@ -264,6 +338,11 @@ public static class UiTests {
         Click(view,"Reset");
         if(table.Items.Count!=8 || view.Find<Button>("Act").IsEnabled)throw new Exception("reset");
         File.AppendAllText(log,"PASS all dates, presets, custom boundaries, invalid dates, creation/modification, fuzzy/exact, combined size/category, selection reset\n");
+        view.Navigate(1);Click(view,"Go");
+        Render(view.Root,"pick-folder",1152,735);
+        view.Find<TextBox>("Input").Text=@"E:\Projects\设计稿与临时素材";
+        Render(view.Root,"picked-folder",1152,735);
+        Click(view,"Cancel");
         for(int i=1;i<=5;i++){
             view.Navigate(i);Render(view.Root,"page"+i,1000,705);
         }

@@ -1,5 +1,6 @@
 ﻿#Requires -Version 7.2
-param([version]$Previous='0.3.1',[version]$Current='0.3.2')
+param([version]$Previous=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).previous),
+      [version]$Current=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version))
 $ErrorActionPreference='Stop'
 $base="F:\UserData\DiskTidy"
 $qa="$base\QA"

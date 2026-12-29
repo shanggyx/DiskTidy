@@ -102,6 +102,7 @@ public partial class View {
             Combo("Week").IsEnabled=Combo("Period").SelectedIndex==2;
             Combo("Hour").IsEnabled=Combo("Period").SelectedIndex>0;
         };
+        WireFolders();
         WireShell();
         WireFilters();
         FillSettings();
@@ -127,10 +128,16 @@ public partial class View {
         Btn("Update").Click+=(s,e)=>Updates();
         Btn("Cancel").Click+=(s,e)=>CloseSheet();
         Btn("OK").Click+=(s,e)=>{
-            if(approved==null || !CanApprove() || Busy)return;
+            if(approved==null || !CanApprove() || Busy || pickingFolder)return;
+            if(scanPrompt){
+                try{Box("Input").Text=DirectoryPath(Box("Input").Text);}
+                catch(Exception ex){
+                    FolderError(ex is IOException?ex.Message:"目录路径无效，请选择本机文件夹。");
+                    Box("Input").Focus();return;
+                }
+            }
             var a=approved;CloseSheet();a();
         };
-        Box("Input").TextChanged+=(s,e)=>Btn("OK").IsEnabled=CanApprove();
         Check("Acknowledge").Checked+=(s,e)=>Btn("OK").IsEnabled=CanApprove();
         Check("Acknowledge").Unchecked+=(s,e)=>Btn("OK").IsEnabled=CanApprove();
         Root.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape && approved!=null){CloseSheet();e.Handled=true;}};
@@ -259,22 +266,26 @@ public partial class View {
         Txt("Count").Text=page==1?"当前 "+visible.Count.ToString("N0")+" 个文件  ·  只读":"已选 "+selected.Count.ToString("N0")+" / "+visible.Count.ToString("N0")+" 个    ·    "+Store.Size(selected.Sum(x=>x.Bytes));
     }
     bool CanApprove(){
+        if(scanPrompt)return !String.IsNullOrWhiteSpace(Box("Input").Text);
         return (!requireCheck || Check("Acknowledge").IsChecked==true) && (!requireDelete || Box("Input").Text=="删除");
     }
     void CloseSheet(){
-        Show("Shade",false);Show("Input",false);approved=null;
+        Show("Shade",false);Show("InputRow",false);Show("BrowseScan",false);FolderError("");
+        approved=null;scanPrompt=false;
         Check("Acknowledge").IsChecked=false;requireDelete=false;requireCheck=false;
         Root.Children[0].IsEnabled=true;Root.Children[1].IsEnabled=true;
     }
     void Ask(string title,string text,string action,Action yes,IEnumerable<string> items=null,string field=null,bool danger=false,string checkLabel=null){
         if(approved!=null || Busy)return;
-        approved=yes;requireDelete=danger;requireCheck=checkLabel!=null;
+        approved=yes;requireDelete=danger;requireCheck=checkLabel!=null;scanPrompt=field!=null && !danger;
         Show("Acknowledge",requireCheck);Check("Acknowledge").Content=checkLabel;Check("Acknowledge").IsChecked=false;
         Txt("ConfirmTitle").Text=title;Txt("ConfirmText").Text=text;
         Btn("OK").Content=action;Btn("OK").Background=Color(danger?"#AD3930":requireCheck?"#A04B18":"#007968");
-        Btn("OK").IsEnabled=CanApprove();
         Show("Review",items!=null);Find<ListBox>("Review").ItemsSource=items;
-        Show("Input",field!=null||danger);Box("Input").Text=field??"";
+        Show("InputRow",scanPrompt||danger);Show("BrowseScan",scanPrompt);FolderError("");
+        Box("Input").Text=field??"";
+        System.Windows.Automation.AutomationProperties.SetName(Box("Input"),scanPrompt?"扫描路径":"输入删除以确认");
+        Btn("OK").IsEnabled=CanApprove();
         Root.Children[0].IsEnabled=false;Root.Children[1].IsEnabled=false;Show("Shade",true);
         if(field!=null)Box("Input").Focus();else Btn("Cancel").Focus();
     }
@@ -305,10 +316,10 @@ public partial class View {
                 return data.Warning!=""?"":"已检查 "+data.Seen.ToString("N0")+" 个文件，找到 "+data.Matched.ToString("N0")+" 个候选。未移动任何文件。";
             });
         }else if(page==1){
-            Ask("扫描目录","输入本机绝对路径。仅本次使用，不改变定期检查的配置。","开始分析",()=>{
+            Ask("扫描目录","选择文件夹或直接输入本机路径。仅用于本次分析，不会更改定期检查设置。","开始分析",()=>{
                 string path=Box("Input").Text.Trim().Trim('"');
                 Work((token,send)=>{Jobs.Analyze(path,false,token,send);return "";});
-            },null,String.IsNullOrEmpty(options.ReportRoot)?Scanner.LocalDir+@"\Temp":options.ReportRoot);
+            },null,options.ReportRoot??"");
         }else if(page==5){Updates();}else if(page==4){try{Save();}catch(Exception ex){Tell("未保存。"+ex.GetBaseException().Message,true);}}else Navigate(page);
     }
     void Import(){

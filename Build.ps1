@@ -1,17 +1,22 @@
 ﻿#Requires -Version 7.2
-param([version]$Version="0.3.2",[switch]$QA,[switch]$Deliver)
+param([version]$Version=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version),[switch]$QA,[switch]$Deliver)
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $base='F:\UserData\DiskTidy'
-if (-not (Test-Path -LiteralPath $base) -or (Get-PSDrive F).Free -lt 1GB){ throw 'F 盘目录不可用或空间不足。' }
+if (!(Test-Path -LiteralPath 'F:\') -or (Get-PSDrive F).Free -lt 1GB){ throw 'F 盘目录不可用或空间不足。' }
+if ($Version.Build -lt 0 -or $Version.Revision -ge 0){throw '版本号应为三段数字'}
+if (!$QA -and (Test-Path -LiteralPath "$base\Build\published-$Version.json")){ throw '此版本已发布，请递增版本号。' }
+if (!(Test-Path -LiteralPath $base) -and (Test-Path -LiteralPath "$env:LOCALAPPDATA\Programs\DiskTidy\DiskTidy.exe")){throw '已有安装版且原工作区缺失，请先恢复 F 盘数据。'}
 $build=Join-Path $base 'Build'
+[IO.Directory]::CreateDirectory($build) | Out-Null
+[IO.Directory]::CreateDirectory("$base\QA") | Out-Null
 $env:TEMP=$env:TMP=$build
 $v=$Version.ToString(3)
 $out=if ($QA){"$base\QA\release-$v"}else{"$build\release-$v"}
 [IO.Directory]::CreateDirectory("$out\Updates") | Out-Null
 $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $flags=@('/nologo','/platform:x64','/optimize+','/codepage:65001',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\WindowsBase.dll","/r:$fx\System.Xaml.dll","/r:$fx\System.Runtime.Serialization.dll","/r:$fx\Microsoft.CSharp.dll")
-$src=@('Core.cs','Reports.cs','Vault.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','UI.cs')
+$src=@('Core.cs','Reports.cs','Vault.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','FolderPicker.cs','UI.cs')
 if ($QA){ $flags+='/define:QA';$src+='UiTests.cs' }
 function Invoke-Compiler([string[]]$Inputs){
     & "$fx\csc.exe" @flags @Inputs
@@ -72,7 +77,12 @@ if(!$QA){
     Copy-Item -LiteralPath "$out\Updates\DiskTidy.dtu" -Destination "$dist\DiskTidy-$v.dtu" -Force
     $archive="$dist\DiskTidy-$v-full.zip"
     if(Test-Path -LiteralPath $archive){[IO.File]::Delete($archive)}
-    [IO.Compression.ZipFile]::CreateFromDirectory($out,$archive)
+    $zip=[IO.Compression.ZipFile]::Open($archive,[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach($item in 'DiskTidy.exe','Updates/DiskTidy.dtu'){
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$out\$item",$item) | Out-Null
+        }
+    } finally {$zip.Dispose()}
     Invoke-Compiler @('/target:winexe',"/out:$dist\DiskTidy-$v-Setup.exe","/win32icon:$icon","/resource:$out\DiskTidy.exe,launcher","/resource:$out\Updates\DiskTidy.dtu,app","$build\Version.cs",'SystemEntry.cs','Setup.cs')
     $patch=Get-Item -LiteralPath "$dist\DiskTidy-$v.dtu"
     $payload=[ordered]@{product='DiskTidy.Windows.x64';version=$v;asset=$patch.Name;bytes=$patch.Length;sha256=(Get-FileHash -LiteralPath $patch.FullName).Hash.ToLowerInvariant()} | ConvertTo-Json -Compress

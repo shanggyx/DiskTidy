@@ -92,8 +92,9 @@ class Checks {
             try{
                 var live=Reports.Live(Scanner.LocalDir,token,Log);
                 Assert(live.Items.Any(e=>e.Full==large&&e.Bytes==1048578),"isolated WinDirStat export");
-            }catch(Exception ex){Log("EXPORT ERROR "+ex);}
-            foreach(string path in Directory.GetFiles(@"G:\UserData\DiskReports","WinDirStat-*.csv")){
+            }catch(Exception ex){Log("EXPORT ERROR "+ex);throw;}
+            var samples=Environment.GetEnvironmentVariable("DISKTIDY_QA_CSV");
+            foreach(string path in Directory.Exists(samples)?Directory.GetFiles(samples,"WinDirStat-*.csv"):new string[0]){
                 var sw=Stopwatch.StartNew();
                 var report=Reports.ReadCsv(path,token,s=>{});
                 Log(report.Origin+" / files="+report.Seen+" / >=1MiB="+report.Matched+" / skipped="+report.Skipped+" / ms="+sw.ElapsedMilliseconds);

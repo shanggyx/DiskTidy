@@ -90,7 +90,7 @@ public static class Reports {
             if(!CreateProcess(exe,args,IntPtr.Zero,IntPtr.Zero,false,0x04004000,IntPtr.Zero,Store.Data,ref si,out pi))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             try{
-                if(WaitForSingleObject(pi.process,30000)==258){
+                if(WaitForSingleObject(pi.process,65000)==258){
                     TerminateProcess(pi.process,3);WaitForSingleObject(pi.process,3000);throw new Exception("private window timeout");
                 }
                 uint code;
