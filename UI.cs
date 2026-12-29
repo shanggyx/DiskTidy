@@ -251,7 +251,7 @@ public partial class View {
         }
         if(page==5){
             Txt("Subtitle").Text="GitHub 正式版与版本记录";
-            RefreshCheck();Find<ScrollViewer>("Releases").ScrollToTop();return;
+            RefreshCheck();return;
         }
         if(page==3){
             Txt("Subtitle").Text="最近 200 条检查与文件操作";
@@ -464,7 +464,8 @@ public partial class View {
         try{
             found=await Task.Run(()=>Remote.Check(token));
             token.ThrowIfCancellationRequested();
-            string summary=Remote.Summary(found);Remote.Record(summary);Tell("GitHub  ·  "+summary);
+            string summary=Remote.Summary(found);Remote.Record(summary);
+            Tell(page==5?"":"GitHub  ·  "+summary);
         }catch(OperationCanceledException){Tell("已停止检查更新。");return;}
         catch(Exception error){
             Remote.Record("检查失败，"+error.Message);Tell("检查失败，"+error.Message,true);return;

@@ -19,6 +19,8 @@ public partial class View {
         });
     }
     internal void Direct(){RemoveSelected(true);}
+    internal string[] NotesAt(int index){return versions[index].Changes;}
+    internal string BadgeAt(int index){return versions[index].Badge;}
 }
 public static class UiTests {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -164,6 +166,7 @@ public static class UiTests {
                 VerifyHit(w,top,290,1,12);
                 File.AppendAllText(log,"PASS 64 DIP, draggable caption, buttons, resize area\n");
                 CheckNavigationFocus(view,log);
+                CheckReleaseKeys(w,view,log);
                 CheckFolders(w,view,log);LiveFileTest(view,log);
                 Click(view,"Maximize");
                 if(w.WindowState!=WindowState.Maximized)throw new Exception("maximize");
@@ -229,6 +232,107 @@ public static class UiTests {
             !view.HistoryKey(System.Windows.Input.ModifierKeys.Alt,System.Windows.Input.Key.Right)||
             view.Find<TextBlock>("Heading").Text!="WinDirStat")throw new Exception("Alt history shortcut");
         File.AppendAllText(log,"PASS solid rounded focus on every side button, tab traversal and Alt history command on the private desktop\n");
+    }
+    static void CheckReleaseKeys(Window w,View view,string log){
+        view.Navigate(5);w.UpdateLayout();
+        var links=view.Find<StackPanel>("ReleaseIndex").Children.Cast<Button>().ToArray();
+        Action<System.Windows.Input.Key,int> move=(key,index)=>{
+            var selected=links.Single(b=>b.IsTabStop);
+            var input=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(w),0,key){RoutedEvent=UIElement.PreviewKeyDownEvent};
+            selected.RaiseEvent(input);w.UpdateLayout();
+            if(!input.Handled||!links[index].IsTabStop||!links[index].IsVisible||
+                view.Find<TextBlock>("NoteVersion").Text!=view.BadgeAt(index))
+                throw new Exception("release keyboard "+key);
+        };
+        if(!links[0].IsTabStop||!links[0].Focus())throw new Exception("missing version focus");
+        move(System.Windows.Input.Key.Down,1);move(System.Windows.Input.Key.Up,0);
+        move(System.Windows.Input.Key.End,links.Length-1);move(System.Windows.Input.Key.Home,0);
+        File.AppendAllText(log,"PASS changelog keyboard traversal, Home and End on private desktop\n");
+    }
+    static bool HasScroll(DependencyObject root){
+        if(root is ScrollViewer||root is System.Windows.Controls.Primitives.ScrollBar)return true;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            if(HasScroll(VisualTreeHelper.GetChild(root,i)))return true;
+        return false;
+    }
+    static void TestReleases(View view,string log){
+        var index=view.Find<StackPanel>("ReleaseIndex");
+        var links=index.Children.Cast<Button>().ToArray();
+        var notes=view.Find<StackPanel>("NoteItems");
+        var footer=view.Find<StackPanel>("NotePager");
+        var pager=view.Find<DockPanel>("IndexPager");
+        var task=view.Find<Border>("TaskBar");
+        var title=view.Find<TextBlock>("NoteVersion");
+        if(links.Length<11||title.Text!="v"+Program.Version||!links[0].IsTabStop)
+            throw new Exception("changelog initial selection");
+        Action layout=()=>{
+            var size=view.Root.RenderSize;
+            view.Root.Measure(size);view.Root.Arrange(new Rect(size));view.Root.UpdateLayout();
+            view.Root.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));view.Root.UpdateLayout();
+        };
+        Action<int> choose=i=>{
+            if(links[i].Visibility!=Visibility.Visible)throw new Exception("version unreachable "+i);
+            links[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));layout();
+            if(title.Text!=view.BadgeAt(i)||!links[i].IsTabStop||links.Count(b=>b.IsTabStop)!=1)
+                throw new Exception("version selection "+i);
+        };
+        foreach(var size in new[]{new Size(1920,1030),new Size(1536,824),new Size(960,635),new Size(960,634)}){
+            bool busy=size.Height==634;
+            if(busy){
+                task.Visibility=Visibility.Visible;view.Find<TextBlock>("TaskTitle").Text="正在分析目录";
+                view.Find<TextBlock>("TaskText").Text="可继续浏览其他页面";view.Tell("正在读取报告。");
+            }
+            string name=busy?"releases-busy":size.Width==960?"releases-small":size.Width==1536?"releases":"releases-wide";
+            Render(view.Root,name,(int)size.Width,(int)size.Height);
+            if(HasScroll(view.Find<Grid>("Releases")))throw new Exception("release scrollbar");
+            if(busy&&pager.Visibility!=Visibility.Visible)throw new Exception("short window should page");
+            int turns=0,seen=0,detailPages=0;
+            while(true){
+                if(++turns>links.Length)throw new Exception("changelog pager loop");
+                foreach(var link in links.Where(b=>b.Visibility==Visibility.Visible).ToList()){
+                    if(link!=links[seen])throw new Exception("version order changed");
+                    choose(seen);
+                    if(index.DesiredSize.Height+(pager.Visibility==Visibility.Visible?pager.ActualHeight:0)>
+                        view.Find<Grid>("ReleaseIndexSpace").ActualHeight+1)throw new Exception("index overflow "+size);
+                    var shown=new System.Collections.Generic.List<string>();
+                    while(true){
+                        detailPages++;
+                        if(notes.DesiredSize.Height+(footer.Visibility==Visibility.Visible?footer.ActualHeight:0)>
+                            view.Find<Grid>("NoteSpace").ActualHeight+1)throw new Exception("notes clipped "+title.Text+" "+size);
+                        shown.AddRange(notes.Children.Cast<DockPanel>().Select(r=>((TextBlock)r.Children[1]).Text));
+                        if(footer.Visibility!=Visibility.Visible||!view.Find<Button>("LaterNotes").IsEnabled)break;
+                        if(shown.Count>view.NotesAt(seen).Length)throw new Exception("notes page loop");
+                        Click(view,"LaterNotes");layout();
+                    }
+                    if(!shown.SequenceEqual(view.NotesAt(seen)))throw new Exception("incomplete version "+title.Text);
+                    if(footer.Visibility==Visibility.Visible){
+                        Click(view,"EarlierNotes");layout();
+                        if(!view.Find<Button>("LaterNotes").IsEnabled)throw new Exception("reverse note paging");
+                    }
+                    if(seen==1&&size.Width==960){
+                        choose(seen);Render(view.Root,busy?"releases-short-previous":"releases-previous",960,(int)size.Height);
+                    }
+                    seen++;
+                }
+                if(!view.Find<Button>("OlderVersions").IsEnabled)break;
+                Click(view,"OlderVersions");layout();
+            }
+            if(seen!=links.Length)throw new Exception("incomplete version history");
+            int back=turns;
+            while(view.Find<Button>("NewerVersions").IsEnabled){
+                if(--back<1)throw new Exception("changelog reverse page loop");
+                Click(view,"NewerVersions");layout();
+            }
+            choose(0);
+            File.AppendAllText(log,"PASS scroll-free release history "+size+"  versions="+seen+" indexPages="+turns+" detailPages="+detailPages+"\n");
+        }
+        task.Visibility=Visibility.Collapsed;view.Tell("");layout();choose(1);
+        Click(view,"UpdateSettings");Click(view,"ShowReleases");layout();
+        if(title.Text!=view.BadgeAt(1)||!view.Find<TextBlock>("ReleaseVersion").Text.Contains(Program.Version)||
+            (string)view.Find<Button>("ShowSource").ToolTip!=Remote.Repo+"/tree/v"+Program.Version)
+            throw new Exception("viewing a previous release changed installed version");
+        choose(0);
     }
     static void TestRankings(string log){
         var previous=Jobs.Report;
@@ -774,6 +878,7 @@ public static class UiTests {
         Remote.TestManifest=null;
         if(!File.Exists(Store.FileOf("update-check.json")) || view.Find<TextBlock>("ReleaseCheck").Text.IndexOf("已是最新版本")<0)throw new Exception("update check "+view.Find<TextBlock>("ReleaseCheck").Text+" / "+view.Find<TextBlock>("Status").Text);
         File.AppendAllText(log,"PASS manifest signature, version, byte count and SHA256; rejected changed manifest and asset\n");
+        TestReleases(view,log);
         Click(view,"Back");
         if(view.Find<TextBlock>("Heading").Text!="设置")throw new Exception("back");
         Click(view,"Forward");

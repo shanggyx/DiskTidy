@@ -136,6 +136,30 @@
   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#008270"/></Trigger></ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
+<DataTemplate x:Key="versionLink">
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <TextBlock Text="{Binding Badge}" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="13"/>
+  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+ </Grid>
+</DataTemplate>
+<Style x:Key="versionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+ <Setter Property="Height" Value="35"/>
+ <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+ <Setter Property="Margin" Value="0,0,0,3"/>
+ <Setter Property="Padding" Value="11,0"/>
+ <Setter Property="Background" Value="Transparent"/>
+ <Setter Property="Foreground" Value="#526D7D"/>
+ <Setter Property="ContentTemplate" Value="{StaticResource versionLink}"/>
+ <Style.Triggers>
+  <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#EAF1F3"/></Trigger>
+  <Trigger Property="IsTabStop" Value="True">
+   <Setter Property="Background" Value="#DAF1EB"/>
+   <Setter Property="Foreground" Value="#006C5B"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Trigger>
+ </Style.Triggers>
+</Style>
 <Style TargetType="Border" x:Key="rule"><Setter Property="Background" Value="#E7EDF0"/><Setter Property="Height" Value="1"/><Setter Property="Margin" Value="0,19"/></Style>
 <Style TargetType="TextBlock" x:Key="label"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#273F50"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
 <Style TargetType="Button" x:Key="link" BasedOn="{StaticResource mini}"><Setter Property="Foreground" Value="#007565"/><Setter Property="Padding" Value="6,5"/></Style>
@@ -601,21 +625,53 @@
     </StackPanel>
    </ScrollViewer>
   </Grid>
-  <ScrollViewer Name="Releases" Margin="0,24,0,0" MaxWidth="826" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <StackPanel>
-    <DockPanel Margin="1,0,1,22">
-     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-      <Button Name="ShowSource" Content="查看本版源码" Margin="0,0,12,0" Style="{StaticResource link}" Padding="10,7"/>
-      <Button Name="UpdateSettings" Content="关于与更新" Style="{StaticResource mini}" Background="#EDF2F4"/>
-     </StackPanel>
-     <StackPanel>
-      <TextBlock Name="ReleaseVersion" FontSize="16" FontWeight="SemiBold" Foreground="#006B5B"/>
-      <TextBlock Name="ReleaseCheck" Foreground="#627B8B" Margin="0,6,12,0" TextWrapping="Wrap" FontSize="12"/>
-     </StackPanel>
-    </DockPanel>
-    <Border Style="{StaticResource card}" Padding="24,0"><StackPanel Name="ReleaseCards"/></Border>
-   </StackPanel>
-  </ScrollViewer>
+  <Grid Name="Releases" Margin="0,22,0,0" MaxWidth="884" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition MaxHeight="452"/></Grid.RowDefinitions>
+   <DockPanel Margin="1,0,1,18">
+    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+     <Button Name="ShowSource" Content="查看当前版源码" Margin="0,0,10,0" Style="{StaticResource link}" Padding="10,7"/>
+     <Button Name="UpdateSettings" Content="关于与更新" Style="{StaticResource mini}" Background="#EAF0F3"/>
+    </StackPanel>
+    <StackPanel>
+     <TextBlock Name="ReleaseVersion" FontSize="16" FontWeight="SemiBold" Foreground="#173749"/>
+     <TextBlock Name="ReleaseCheck" Foreground="#627B8B" Margin="0,6,12,0" TextTrimming="CharacterEllipsis" FontSize="12"/>
+    </StackPanel>
+   </DockPanel>
+   <Border Grid.Row="1" Style="{StaticResource card}" Padding="0">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="246"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Border Background="#F9FBFC" BorderBrush="#E1EAEE" BorderThickness="0,0,1,0" CornerRadius="10,0,0,10" Padding="10,13">
+      <Grid Name="ReleaseIndexSpace">
+       <StackPanel Name="ReleaseIndex" KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.Name="版本目录"/>
+       <DockPanel Name="IndexPager" VerticalAlignment="Bottom" Visibility="Collapsed" Height="34" Margin="3,0,3,0">
+        <Button Name="NewerVersions" DockPanel.Dock="Left" Style="{StaticResource mini}" Content="上一组" ToolTip="较新的版本" AutomationProperties.Name="上一组版本"/>
+        <Button Name="OlderVersions" DockPanel.Dock="Right" Style="{StaticResource mini}" Content="下一组" ToolTip="较早的版本" AutomationProperties.Name="下一组版本"/>
+        <TextBlock Name="IndexPosition" Style="{StaticResource caption}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"/>
+       </DockPanel>
+      </Grid>
+     </Border>
+     <Grid Grid.Column="1" Margin="28,25,28,20">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <Border BorderThickness="0,0,0,1" BorderBrush="#E7EEF1" Padding="0,0,0,18" Margin="0,0,0,17">
+       <DockPanel>
+        <Border DockPanel.Dock="Left" Background="#DEF4ED" CornerRadius="6" Padding="10,5" Margin="0,0,12,0" VerticalAlignment="Center">
+         <TextBlock Name="NoteVersion" FontFamily="Segoe UI Semibold" Foreground="#006D5D" FontSize="14"/>
+        </Border>
+        <TextBlock Name="NoteHeading" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+       </DockPanel>
+      </Border>
+      <Grid Name="NoteSpace" Grid.Row="1">
+       <StackPanel Name="NoteItems"/>
+       <StackPanel Name="NotePager" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Height="34" Visibility="Collapsed">
+        <Button Name="EarlierNotes" Style="{StaticResource mini}" Content="上一页" AutomationProperties.Name="上一页更新内容"/>
+        <TextBlock Name="NotePosition" Style="{StaticResource caption}" VerticalAlignment="Center" Margin="5,0" FontSize="12"/>
+        <Button Name="LaterNotes" Style="{StaticResource mini}" Content="下一页" AutomationProperties.Name="下一页更新内容"/>
+       </StackPanel>
+      </Grid>
+     </Grid>
+    </Grid>
+   </Border>
+  </Grid>
  </Grid>
  <StackPanel Name="Messages" Grid.Row="2" Margin="30,0,30,0" MaxWidth="1140">
   <Border Name="TaskBar" Visibility="Collapsed" CornerRadius="9" Background="#E4F3F0" Padding="14,8,10,9" Margin="0,0,0,12">

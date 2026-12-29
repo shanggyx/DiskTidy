@@ -123,6 +123,10 @@ public partial class View {
         };
         Txt("InstallFolder").Text="程序目录    "+AppDomain.CurrentDomain.BaseDirectory;
         Txt("ReleaseVersion").Text="当前版本   v"+Program.Version;
+        AddRelease("0.4.2","按版本查看更新日志",
+            "点击左侧版本即可查看详情。首次打开时显示当前版本。",
+            "用上下键切换，Home 跳到最新版本，End 跳到最早版本。",
+            "窗口较小时可翻页。顶部保留当前版本和检查结果。");
         AddRelease("0.4.1","空间排行与设置保存提醒",
             "新增「空间排行」，可按磁盘占用或逻辑大小查看大文件和大文件夹，支持 Top 5 至 Top 100。",
             "文件夹包含下级目录和小文件。勾选「仅第一层」可比较同级占比。旧版报告需重新扫描或导入才能补全统计。",
@@ -156,17 +160,110 @@ public partial class View {
             "每次移入回收站或永久删除都需重新核对清单并确认。");
         AddRelease("0.1.1","首次发布",
             "支持磁盘检查、WinDirStat 报告、定期检查、文件还原和操作记录。");
+        WireReleaseReader();
         RefreshCheck();
     }
+    sealed class VersionNote {
+        public string Badge {get;set;}
+        public string Title {get;set;}
+        public string[] Changes;
+        public Button Link;
+    }
+    readonly List<VersionNote> versions=new List<VersionNote>();
+    int selectedVersion,versionsPerPage=1,notePage;
+    readonly List<List<UIElement>> notePages=new List<List<UIElement>>();
     void AddRelease(string version,string title,params string[] changes){
-        var panel=new StackPanel();
-        var line=new StackPanel{Orientation=Orientation.Horizontal};
-        var badge=new TextBlock{Text="v"+version,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Color("#006B5B")};
-        line.Children.Add(new Border{CornerRadius=new CornerRadius(6),Background=Color("#E1F5EE"),Padding=new Thickness(10,5,10,5),Child=badge});
-        line.Children.Add(new TextBlock{Text=title,FontSize=16,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(13,0,0,0)});
-        panel.Children.Add(line);
-        foreach(string change in changes)panel.Children.Add(new TextBlock{Text="•   "+change,Style=(Style)Root.Resources["detail"],Margin=new Thickness(2,9,0,0)});
-        Find<StackPanel>("ReleaseCards").Children.Add(new Border{Padding=new Thickness(0,19,0,20),BorderThickness=new Thickness(0,0,0,1),BorderBrush=Color("#E6ECEF"),Child=panel});
+        int index=versions.Count;
+        var entry=new VersionNote{Badge="v"+version,Title=title,Changes=changes};
+        var button=entry.Link=new Button{
+            Content=entry,ToolTip=entry.Badge+"  ·  "+title,Style=(Style)Root.Resources["versionButton"],IsTabStop=false};
+        System.Windows.Automation.AutomationProperties.SetName(button,entry.Badge+"  "+title);
+        button.Click+=(s,e)=>SelectRelease(index);
+        versions.Add(entry);Find<StackPanel>("ReleaseIndex").Children.Add(button);
+    }
+    void WireReleaseReader(){
+        Find<Grid>("ReleaseIndexSpace").SizeChanged+=(s,e)=>LayoutVersions();
+        Find<Grid>("NoteSpace").SizeChanged+=(s,e)=>LayoutNotes();
+        Btn("NewerVersions").Click+=(s,e)=>SelectRelease((selectedVersion/versionsPerPage-1)*versionsPerPage,true);
+        Btn("OlderVersions").Click+=(s,e)=>SelectRelease((selectedVersion/versionsPerPage+1)*versionsPerPage,true);
+        Btn("EarlierNotes").Click+=(s,e)=>ShowNotes(notePage-1);
+        Btn("LaterNotes").Click+=(s,e)=>ShowNotes(notePage+1);
+        Find<StackPanel>("ReleaseIndex").PreviewKeyDown+=(s,e)=>{
+            if(Keyboard.Modifiers!=ModifierKeys.None)return;
+            if(e.Key==Key.Up)SelectRelease(selectedVersion-1,true);
+            else if(e.Key==Key.Down)SelectRelease(selectedVersion+1,true);
+            else if(e.Key==Key.Home)SelectRelease(0,true);
+            else if(e.Key==Key.End)SelectRelease(versions.Count-1,true);
+            else return;
+            e.Handled=true;
+        };
+        SelectRelease(Math.Max(0,versions.FindIndex(v=>v.Badge=="v"+Program.Version)));
+    }
+    void SelectRelease(int index,bool focus=false){
+        if(index<0||index>=versions.Count)return;
+        selectedVersion=index;notePage=0;
+        var v=versions[index];
+        Txt("NoteVersion").Text=v.Badge;Txt("NoteHeading").Text=v.Title;
+        LayoutVersions();LayoutNotes();
+        if(focus)v.Link.Focus();
+    }
+    void LayoutVersions(){
+        double height=Find<Grid>("ReleaseIndexSpace").ActualHeight;
+        if(height<=0)return;
+        // Balance the last page instead of leaving a single version on its own.
+        double step=versions.Max(v=>v.Link.DesiredSize.Height);
+        if(step<=0)return;
+        int capacity=Math.Max(1,(int)((height-1)/step));
+        if(versions.Count>capacity)capacity=Math.Max(1,(int)((height-1-Find<DockPanel>("IndexPager").Height-6)/step));
+        int pages=(versions.Count+capacity-1)/capacity;
+        versionsPerPage=(versions.Count+pages-1)/pages;
+        int current=selectedVersion/versionsPerPage;
+        for(int i=0;i<versions.Count;i++){
+            var link=versions[i].Link;
+            link.IsTabStop=i==selectedVersion;
+            link.Visibility=i/versionsPerPage==current?Visibility.Visible:Visibility.Collapsed;
+        }
+        Show("IndexPager",pages>1);
+        Txt("IndexPosition").Text=(current+1)+" / "+pages;
+        Btn("NewerVersions").IsEnabled=current>0;
+        Btn("OlderVersions").IsEnabled=current+1<pages;
+    }
+    void LayoutNotes(){
+        var space=Find<Grid>("NoteSpace");
+        if(space.ActualWidth<=0 || space.ActualHeight<=0)return;
+        var rows=new List<DockPanel>();
+        foreach(var change in versions[selectedVersion].Changes){
+            var row=new DockPanel{Margin=new Thickness(0,0,0,12),UseLayoutRounding=true};
+            row.Children.Add(new Border{Background=Color("#269E89"),CornerRadius=new CornerRadius(3),
+                Width=6,Height=6,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(2,9,13,0)});
+            row.Children.Add(new TextBlock{Text=change,TextWrapping=TextWrapping.Wrap,FontSize=14,
+                FontFamily=System.Windows.Documents.TextElement.GetFontFamily(space),
+                LineHeight=23,Foreground=Color("#395366")});
+            row.Measure(new Size(space.ActualWidth,Double.PositiveInfinity));
+            rows.Add(row);
+        }
+        double limit=space.ActualHeight-2;
+        if(rows.Sum(r=>r.DesiredSize.Height)>limit)limit-=Find<StackPanel>("NotePager").Height+8;
+        notePages.Clear();
+        var group=new List<UIElement>();notePages.Add(group);
+        double used=0;
+        foreach(var row in rows){
+            if(group.Count>0 && used+row.DesiredSize.Height>limit){
+                group=new List<UIElement>();notePages.Add(group);used=0;
+            }
+            group.Add(row);used+=row.DesiredSize.Height;
+        }
+        ShowNotes(Math.Min(notePage,notePages.Count-1));
+    }
+    void ShowNotes(int index){
+        if(index<0||index>=notePages.Count)return;
+        notePage=index;
+        var items=Find<StackPanel>("NoteItems");items.Children.Clear();
+        foreach(var row in notePages[index])items.Children.Add(row);
+        Show("NotePager",notePages.Count>1);
+        Txt("NotePosition").Text=(index+1)+" / "+notePages.Count;
+        Btn("EarlierNotes").IsEnabled=index>0;
+        Btn("LaterNotes").IsEnabled=index+1<notePages.Count;
     }
     void RefreshCheck(){
         string hint="尚未检查 GitHub 上的最新版本。";
@@ -175,6 +272,7 @@ public partial class View {
             if(last.Source=="GitHub" && !String.IsNullOrEmpty(last.At))hint="GitHub  ·  上次检查  "+last.At+"    ·    "+last.Result;
         }catch{hint="无法读取上次检查记录，可以重新检查。";}
         Txt("ReleaseCheck").Text=Txt("AboutCheck").Text=hint;
+        Txt("ReleaseCheck").ToolTip=hint;
     }
     void Travel(Stack<int> from,Stack<int> to){
         if(approved!=null || from.Count==0)return;
