@@ -312,7 +312,10 @@
   <ScrollViewer Name="Releases" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
     <Border Background="#DDF5EE" CornerRadius="12" Padding="20,15"><DockPanel>
-     <Button Name="UpdateSettings" Content="关于与更新" DockPanel.Dock="Right" VerticalAlignment="Center" Background="#F4FFFC" Foreground="#166756"/>
+     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+      <Button Name="ShowSource" Content="查看本版源码" Margin="0,0,8,0" Background="#F4FFFC" Foreground="#166756"/>
+      <Button Name="UpdateSettings" Content="关于与更新" Background="#F4FFFC" Foreground="#166756"/>
+     </StackPanel>
      <StackPanel><TextBlock Name="ReleaseVersion" FontSize="18" FontWeight="Bold" Foreground="#006B5B"/>
      <TextBlock Name="ReleaseCheck" Foreground="#32776D" Margin="0,6,12,0" TextWrapping="Wrap" FontSize="13"/></StackPanel>
     </DockPanel></Border>

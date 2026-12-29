@@ -63,6 +63,8 @@ public static class UiTests {
         view.Navigate(1);Click(view,"Go");w.UpdateLayout();
         if(view.Find<Button>("OK").IsEnabled || !view.Find<Button>("BrowseScan").IsVisible)
             throw new Exception("empty scan prompt");
+        PickInPrivateWindow(w,view,"BrowseScan",true);
+        if(input.Text!="" || view.Find<Button>("OK").IsEnabled)throw new Exception("empty picker cancel");
         input.Text="relative";Click(view,"OK");
         if(!view.Find<TextBlock>("FolderError").IsVisible || !view.Find<Border>("Shade").IsVisible)
             throw new Exception("invalid path dismissed");
@@ -346,6 +348,10 @@ public static class UiTests {
         for(int i=1;i<=5;i++){
             view.Navigate(i);Render(view.Root,"page"+i,1000,705);
         }
+        var sourceBtn=view.Find<Button>("ShowSource");
+        if((string)sourceBtn.ToolTip!=Remote.Repo+"/tree/v"+Program.Version || sourceBtn.ActualWidth<90)
+            throw new Exception("source link missing");
+        File.AppendAllText(log,"PASS current version source URL and button layout. No browser launched.\n");
         string dist=Path.Combine(Store.Home,"Releases",Program.Version);
         Remote.TestManifest=File.ReadAllBytes(Path.Combine(dist,"latest.json"));
         var current=Remote.Verify(Remote.TestManifest);

@@ -1,5 +1,6 @@
 ﻿#Requires -Version 7.2
-param([version]$Version=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version),[switch]$QA,[switch]$Deliver)
+param([version]$Version=((Get-Content -LiteralPath "$PSScriptRoot\Release.json" -Raw | ConvertFrom-Json).version),[switch]$QA,[switch]$Deliver,
+      [string]$SourceCommit,[string]$SourceSha256)
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $base='F:\UserData\DiskTidy'
@@ -85,7 +86,13 @@ if(!$QA){
     } finally {$zip.Dispose()}
     Invoke-Compiler @('/target:winexe',"/out:$dist\DiskTidy-$v-Setup.exe","/win32icon:$icon","/resource:$out\DiskTidy.exe,launcher","/resource:$out\Updates\DiskTidy.dtu,app","$build\Version.cs",'SystemEntry.cs','Setup.cs')
     $patch=Get-Item -LiteralPath "$dist\DiskTidy-$v.dtu"
-    $payload=[ordered]@{product='DiskTidy.Windows.x64';version=$v;asset=$patch.Name;bytes=$patch.Length;sha256=(Get-FileHash -LiteralPath $patch.FullName).Hash.ToLowerInvariant()} | ConvertTo-Json -Compress
+    $identity=[ordered]@{product='DiskTidy.Windows.x64';version=$v;asset=$patch.Name;bytes=$patch.Length;sha256=(Get-FileHash -LiteralPath $patch.FullName).Hash.ToLowerInvariant()}
+    if ($SourceCommit -or $SourceSha256) {
+        if($SourceCommit -cnotmatch '^[0-9a-f]{40}$' -or $SourceSha256 -cnotmatch '^[0-9a-f]{64}$'){throw '提交或源码哈希格式不正确。'}
+        $identity.commit=$SourceCommit
+        $identity.sourceSha256=$SourceSha256
+    }
+    $payload=$identity | ConvertTo-Json -Compress
     $signature=$rsa.SignData([Text.Encoding]::UTF8.GetBytes($payload),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
     $envelope=[ordered]@{payload=$payload;signature=[Convert]::ToBase64String($signature)} | ConvertTo-Json -Compress
     [IO.File]::WriteAllText("$dist\latest.json",$envelope,[Text.UTF8Encoding]::new($false))

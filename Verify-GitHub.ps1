@@ -30,6 +30,15 @@ foreach($item in @('latest.json','SHA256SUMS.txt',"DiskTidy-$v-Setup.exe","DiskT
     if((Get-FileHash -LiteralPath "$downloadDir\$item").Hash -ne (Get-FileHash -LiteralPath "$dist\$item").Hash){throw "公开下载校验失败 $item"}
     "$item HTTP $($response.StatusCode) matched"
 }
+$signed=(Get-Content -LiteralPath "$downloadDir\latest.json" -Raw | ConvertFrom-Json).payload | ConvertFrom-Json
+if ($Current -ge [version]'0.3.4'){
+    $head=git -C $PSScriptRoot rev-parse "refs/tags/v$v"
+    if($LASTEXITCODE -ne 0 -or $signed.commit -cne $head -or
+       $signed.sourceSha256 -ne (Get-FileHash -LiteralPath "$downloadDir\DiskTidy-$v-source.zip").Hash){
+        throw '已下载源码与签名清单或 Git 标签不一致。'
+    }
+    "PASS signed source SHA256 and matching commit $head"
+}
 "PASS anonymous public GitHub latest, manifest signature and all six downloads"
 
 $oldQA="$qa\release-$old"

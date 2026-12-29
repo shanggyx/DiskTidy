@@ -94,6 +94,9 @@ function Test-Distribution {
             [Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)){throw '清单签名无效。'}
     }finally{$rsa.Dispose()}
     $info=$envelope.payload | ConvertFrom-Json
+    if($info.commit -cne $commit -or $info.sourceSha256 -cne $hashes[$source].ToLowerInvariant()){
+        throw '签名清单的提交号或源码包校验值不匹配。'
+    }
     $module=Get-Item -LiteralPath "$dist\DiskTidy-$v.dtu"
     if($info.product -cne 'DiskTidy.Windows.x64' -or $info.version -cne $v -or $info.asset -cne $module.Name -or
        $info.bytes -ne $module.Length -or $info.sha256 -ne $hashes[$module.Name] -or
@@ -106,11 +109,13 @@ Assert-CleanSource
 if(!$Publish){
     if((Test-Path -LiteralPath $published) -or (Invoke-RepoGit tag --list $tag)){throw '当前版本已有发布记录，请使用新的版本号。'}
     if(!(Test-Path -LiteralPath "$base\Releases\$previous\DiskTidy-$previous.dtu")){throw '请准备上一版的签名增量组件用于升级测试。'}
-    & "$PSScriptRoot\Build.ps1" -Version $v
+    [IO.Directory]::CreateDirectory($dist) | Out-Null
+    Invoke-RepoGit archive --format=zip "--prefix=DiskTidy-$v/" "--output=$dist\$source" $commit
+    $sourceDigest=(Get-FileHash -LiteralPath "$dist\$source").Hash.ToLowerInvariant()
+    & "$PSScriptRoot\Build.ps1" -Version $v -SourceCommit $commit -SourceSha256 $sourceDigest
     & "$PSScriptRoot\RunTests.ps1" -Version $v
     & "$PSScriptRoot\Verify.ps1" -Previous $previous -Current $v
     Assert-CleanSource
-    Invoke-RepoGit archive --format=zip "--prefix=DiskTidy-$v/" "--output=$dist\$source" $commit
     $assets | ForEach-Object {(Get-FileHash -LiteralPath "$dist\$_").Hash+'  '+$_} |
         Set-Content -LiteralPath "$dist\SHA256SUMS.txt" -Encoding ascii
     $hashes=Test-Distribution
@@ -178,12 +183,16 @@ if(!$entry){
 }
 $id=[long]$entry.id
 if($entry.prerelease -or $entry.tag_name -cne $tag -or $entry.target_commitish -cne $commit){throw '已有发布记录与准备的提交不匹配。'}
+$uploadEndpoint=$entry.upload_url.Split('{')[0]
+if($uploadEndpoint -cne "https://uploads.github.com/repos/$repo/releases/$id/assets"){
+    throw 'GitHub 没有返回本仓库的发布附件上传地址。'
+}
 foreach($name in $all){
     $file=Get-Item -LiteralPath "$dist\$name"
     $asset=$entry.assets | Where-Object name -CEQ $name | Select-Object -First 1
     if(!$asset){
         if(!$entry.draft){throw '正式版缺少附件，禁止修改已发布版本。'}
-        $url="https://uploads.github.com/$repo/releases/$id/assets?name="+[uri]::EscapeDataString($name)
+        $url=$uploadEndpoint+'?name='+[uri]::EscapeDataString($name)
         $mime=switch($file.Extension){'.json'{'application/json'} '.zip'{'application/zip'} '.txt'{'text/plain'} default{'application/octet-stream'}}
         $asset=Invoke-RestMethod -Uri $url -Method Post -ContentType $mime -InFile $file.FullName @auth
     }

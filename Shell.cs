@@ -93,10 +93,20 @@ public partial class View {
         Btn("ShowBin").Click+=(s,e)=>Navigate(2);
         Btn("UpdateSettings").Click+=(s,e)=>OpenSettings(4);
         Btn("ShowReleases").Click+=(s,e)=>Navigate(5);
+        string sourceUrl=Remote.Repo+"/tree/v"+Program.Version;
+        Btn("ShowSource").ToolTip=sourceUrl;
+        Btn("ShowSource").Click+=(s,e)=>{
+            try{
+                using(var browser=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(sourceUrl){UseShellExecute=true,ErrorDialog=false})){}
+            }catch(Exception){Tell("无法打开默认浏览器。源码地址为 "+sourceUrl,true);}
+        };
         Txt("DataFolder").Text="配置与报告    "+Store.Data;
         Txt("BinFolder").Text="拾空回收站    "+Store.Vault;
         Txt("InstallFolder").Text="程序目录    "+AppDomain.CurrentDomain.BaseDirectory;
         Txt("ReleaseVersion").Text="当前版本   v"+Program.Version;
+        AddRelease("0.3.4","查看本版源码",
+            "点击「查看本版源码」可直接打开当前版本对应的 GitHub 代码。",
+            "修正发布附件的上传地址，并把源代码提交号和源码包校验值加入签名更新清单。");
         AddRelease("0.3.3","选择扫描目录",
             "「扫描目录」可以打开系统文件夹选择器，也可以直接粘贴路径。点「开始分析」后才扫描。",
             "「设置 → WinDirStat」也支持选择联动目录。按版本在 GitHub 同步发布源码和增量包。");
