@@ -9,7 +9,19 @@ using System.Threading;
 
 namespace DiskTidy {
 public static class Reports {
-    public const string Exe=@"F:\Software\WinDirStat\WinDirStat-portable.exe";
+    public static readonly string Exe=FindTool();
+    static string FindTool(){
+        try{
+            var saved=UserPaths.Read(UserPaths.Local,"WinDirStat");
+            if(saved!=null)return saved;
+            foreach(var parent in new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Path.Combine(UserPaths.Local,"Programs")})
+                foreach(var name in new[]{"WinDirStat-portable.exe","windirstat.exe"}){
+                    var tool=Path.Combine(parent,"WinDirStat",name);
+                    if(Path.IsPathRooted(tool)&&File.Exists(tool))return tool;
+                }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return "";
+    }
     const string Known="C6925752FE688AA72115723F23DBB95A7E1C55F094A7D7F30ACB5F509A38045B";
     public static string Existing=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     // WinDirStat 2.9 exports fixed columns, optionally followed by Owner.

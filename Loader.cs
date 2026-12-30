@@ -9,7 +9,7 @@ using System.Linq;
 using System.Threading;
 
 public static class Loader {
-    const string Home=@"F:\UserData\DiskTidy";
+    static readonly string Home=UserPaths.Resolve(UserPaths.Local,"DiskTidy");
     const string Module="DiskTidy.dtu";
     static readonly string App=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Updates=Path.Combine(App,"Updates");
@@ -68,7 +68,7 @@ public static class Loader {
             try{if(!single.WaitOne(0))throw new IOException("另一个更新正在进行。");}catch(AbandonedMutexException){}
             try{
                 if(Verify(PathNow).GetName().Version!=current)throw new IOException("组件已变化，请重新打开拾空。");
-                if(!Directory.Exists(Home)|| !new DriveInfo("F").IsReady || new DriveInfo("F").AvailableFreeSpace<268435456)throw new IOException("F 盘空间不足，已暂停更新。");
+                if(!Directory.Exists(Home)|| !new DriveInfo(Path.GetPathRoot(Home)).IsReady || new DriveInfo(Path.GetPathRoot(Home)).AvailableFreeSpace<268435456)throw new IOException("数据盘空间不足，已暂停更新。");
                 foreach(string f in Candidates()){
                     Version v;
                     try{v=Verify(f).GetName().Version;}catch{continue;}
@@ -95,7 +95,7 @@ public static class Loader {
                             File.Copy(backup,recovery,false);
                             if(Verify(recovery).GetName().Version!=current)throw new IOException("无法核实回滚包。");
                             File.Replace(recovery,PathNow,null);
-                            if(!Boot(current))throw new IOException("原版本启动检查失败，备份保存在 F 盘。");
+                            if(!Boot(current))throw new IOException("原版本启动检查失败，备份保存在 数据盘。");
                         }finally{if(File.Exists(recovery))File.Delete(recovery);}
                         throw;
                     }
@@ -135,7 +135,7 @@ public static class Loader {
         }catch(Exception e){
             try{if(Directory.Exists(Home))File.AppendAllText(Path.Combine(Home,"startup.log"),DateTime.Now+" "+e.GetBaseException()+"\r\n");}catch{}
             if(args.Length==0 || args[0]=="--uninstall"){
-                var error=new System.Windows.Controls.TextBlock{Text="拾空无法启动\n\n"+e.GetBaseException().Message+"\n\n请保留原数据目录，检查 F 盘或使用完整包修复。",Margin=new System.Windows.Thickness(24),TextWrapping=System.Windows.TextWrapping.Wrap,FontSize=15};
+                var error=new System.Windows.Controls.TextBlock{Text="拾空无法启动\n\n"+e.GetBaseException().Message+"\n\n请保留原数据目录，检查 数据盘或使用完整包修复。",Margin=new System.Windows.Thickness(24),TextWrapping=System.Windows.TextWrapping.Wrap,FontSize=15};
                 new System.Windows.Application().Run(new System.Windows.Window{Title="拾空",Content=error,Width=500,Height=230,ShowActivated=false});
             }
             return 1;

@@ -77,7 +77,7 @@ public static class FileActions {
                 throw new IOException("文件不属于本次扫描目录。");
         }
         var physical=Advice.Canonical(e.Dir);
-        if(physical!=e.Dir && (File.GetAttributes(@"F:\UserData")&FileAttributes.ReparsePoint)==0)physical=e.Dir;
+
         Store.NoLink(physical);
         var fi=new FileInfo(full);
         if(!fi.Exists||(fi.Attributes&Scanner.Bad)!=0)throw new IOException("文件已移动或受保护。");

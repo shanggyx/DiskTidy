@@ -10,7 +10,7 @@ using System.Windows.Controls;
 
 // Per-user Windows integration. No machine-wide keys or automatic startup.
 static class SystemEntry {
-    internal const string Home=@"F:\UserData\DiskTidy";
+    internal static readonly string Home=UserPaths.Resolve(UserPaths.Local,"DiskTidy");
     internal const string Title="拾空 DiskTidy";
     internal const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DiskTidy";
     internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DiskTidy");
@@ -47,8 +47,8 @@ static class SystemEntry {
     }
     public static int StartUninstall(){
         if(!String.Equals(Assembly.GetExecutingAssembly().Location,Exe,StringComparison.OrdinalIgnoreCase))return 2;
-        if(!Directory.Exists(Home)||new DriveInfo("F").AvailableFreeSpace<268435456)
-            throw new IOException("请先恢复 F 盘及可用空间，原数据不会迁移。");
+        if(!Directory.Exists(Home)||new DriveInfo(Path.GetPathRoot(Home)).AvailableFreeSpace<268435456)
+            throw new IOException("请先恢复 数据盘及可用空间，原数据不会迁移。");
         string work=Path.Combine(Home,"Build","Maintenance");
         Directory.CreateDirectory(work);
         string tool=Path.Combine(work,"DiskTidy-"+Guid.NewGuid().ToString("N")+".exe");
@@ -81,8 +81,8 @@ static class SystemEntry {
         if(!Directory.Exists(Folder))return 2;
         var box=new StackPanel{Margin=new Thickness(24)};
         var w=new Window{Title=Title+" · 卸载",Content=box,Width=530,SizeToContent=SizeToContent.Height,ShowActivated=false};
-        var text=new TextBlock{Text="卸载拾空将移除 C 盘安装文件、快捷方式及本程序的检查计划。\n\n配置、报告、操作记录和备份将全部保留。",FontSize=15,TextWrapping=TextWrapping.Wrap};
-        var check=new CheckBox{Content="我确认卸载拾空并保留 F 盘数据",Visibility=Visibility.Collapsed,Margin=new Thickness(0,16,0,0)};
+        var text=new TextBlock{Text="卸载拾空将移除安装文件、快捷方式及本程序的检查计划。\n\n配置、报告、操作记录和备份将全部保留。",FontSize=15,TextWrapping=TextWrapping.Wrap};
+        var check=new CheckBox{Content="我确认卸载拾空并保留 数据盘数据",Visibility=Visibility.Collapsed,Margin=new Thickness(0,16,0,0)};
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
         var cancel=new Button{Content="取消",Padding=new Thickness(16,6,16,6)};
         var next=new Button{Content="下一步",Padding=cancel.Padding,Margin=new Thickness(10,0,0,0)};
@@ -92,7 +92,7 @@ static class SystemEntry {
         next.Click+=(s,e)=>{
             if(check.Visibility!=Visibility.Visible){check.Visibility=Visibility.Visible;next.Content="确认卸载";next.IsEnabled=false;return;}
             if(check.IsChecked!=true)return;
-            try{Unregister();text.Text="已卸载拾空，保留了 F 盘数据。";}
+            try{Unregister();text.Text="已卸载拾空，保留了 数据盘数据。";}
             catch(Exception error){text.Text="卸载未完成。"+error.Message;}
             next.Visibility=check.Visibility=Visibility.Collapsed;cancel.Content="关闭";
         };

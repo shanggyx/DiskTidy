@@ -64,7 +64,7 @@ public class Record {
     public string Detail {get;set;}
 }
 public static class Store {
-    public const string Home=@"F:\UserData\DiskTidy";
+    public static readonly string Home=UserPaths.Resolve(UserPaths.Local,"DiskTidy");
     public static string Data=Path.Combine(Home,"Data");
     public static Action<long> CheckLocation;
     public static string FileOf(string name){return Path.Combine(Data,name);}
@@ -76,9 +76,9 @@ public static class Store {
     }
     public static void Space(long bytes) {
         if(CheckLocation!=null)CheckLocation(bytes);
-        DriveInfo f=new DriveInfo("F");
-        if(!f.IsReady || !Directory.Exists(Home)) throw new IOException("F 盘或原数据目录不可用，已暂停。请接回原磁盘。");
-        if(f.AvailableFreeSpace<bytes+256L*1024*1024) throw new IOException("F 盘剩余空间不足，已暂停。请先腾出空间，数据位置保持不变。");
+        DriveInfo f=new DriveInfo(Path.GetPathRoot(Home));
+        if(!f.IsReady || !Directory.Exists(Home)) throw new IOException("数据盘或原数据目录不可用，已暂停。请接回原磁盘。");
+        if(f.AvailableFreeSpace<bytes+256L*1024*1024) throw new IOException("数据盘剩余空间不足，已暂停。请先腾出空间，数据位置保持不变。");
     }
     public static void Init() {
         Space(0);
@@ -167,7 +167,7 @@ public class Scanner {
     public static Rule LinkedRule(string root){
         root=Store.Local(root);
         if(root.Length<=3 || root.Split('\\').Length<3)throw new IOException("联动清理需指定单独的子目录，例如 E:\\Tools\\Temp。");
-        var blocked=new[]{Store.Home,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DiskTidy"),@"F:\Software\UserData\DiskTidy",Environment.SystemDirectory,
+        var blocked=new[]{Store.Home,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DiskTidy"),UserPaths.Actual(Store.Home),Environment.SystemDirectory,
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)};
         if(blocked.Concat(Rules(new Options{Shaders=true}).Select(x=>x.Path))

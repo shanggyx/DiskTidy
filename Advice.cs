@@ -26,7 +26,7 @@ public partial class Entry {
 }
 public static class Advice {
     static readonly string[] Vital=new[]{
-        Store.Home,@"F:\Software\UserData\DiskTidy",AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'),
+        Store.Home,UserPaths.Actual(Store.Home),AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'),
         Environment.GetFolderPath(Environment.SpecialFolder.Windows),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs"),
@@ -45,7 +45,8 @@ public static class Advice {
         return SafeExtensions.Contains(ext)?ext.ToLowerInvariant():"其他";
     }
     public static string Canonical(string full){
-        if(Store.Under(full,@"F:\UserData"))return @"F:\Software\UserData"+full.Substring(@"F:\UserData".Length);
+        string parent=Path.GetDirectoryName(Store.Home);
+        if(Store.Under(full,parent))return UserPaths.Actual(parent)+full.Substring(parent.Length);
         return full;
     }
     public static bool Guarded(string path){

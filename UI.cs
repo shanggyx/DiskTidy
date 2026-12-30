@@ -312,7 +312,7 @@ public partial class View {
             Txt("Subtitle").ToolTip=Txt("Subtitle").Text;
             Metric(2,id==0?"已检查":"报告文件数",empty?"—":data.Seen.ToString("N0"),
                 data.Skipped>0?"跳过 "+data.Skipped.ToString("N0")+" 项":id==1?"按逻辑大小统计":(Scanner.Rules(options).Count+(options.LinkedTemps?1:0))+" 条规则");
-            string drive=id==0?"C:":Advice.Live(data)?data.Origin.Substring(0,2).ToUpperInvariant():"";
+            string drive=id==0?Path.GetPathRoot(Environment.SystemDirectory).Substring(0,2):Advice.Live(data)?data.Origin.Substring(0,2).ToUpperInvariant():"";
             if(Combo("Drive").Items.Contains(drive))Combo("Drive").SelectedItem=drive;
             Btn("Second").Content=id==0?"加入忽略":"复制路径";
             Show("Act",id==0||empty||Advice.Live(data));

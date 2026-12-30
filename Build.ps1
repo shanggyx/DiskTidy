@@ -17,7 +17,7 @@ $out=if ($QA){"$base\QA\release-$v"}else{"$build\release-$v"}
 [IO.Directory]::CreateDirectory("$out\Updates") | Out-Null
 $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 $flags=@('/nologo','/platform:x64','/optimize+','/codepage:65001',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\WindowsBase.dll","/r:$fx\System.Xaml.dll","/r:$fx\System.Runtime.Serialization.dll","/r:$fx\Microsoft.CSharp.dll","/r:$fx\System.Security.dll","/r:$fx\System.Web.Extensions.dll")
-$src=@('Core.cs','Space.cs','SpaceUI.cs','Reports.cs','Removal.cs','Recycling.cs','Storage.cs','Advice.cs','AI.cs','Agents.cs','Models.cs','ReviewUI.cs','OperationUI.cs','Preferences.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','FolderPicker.cs','UI.cs')
+$src=@('UserPaths.cs','Core.cs','Space.cs','SpaceUI.cs','Reports.cs','Removal.cs','Recycling.cs','Storage.cs','Advice.cs','AI.cs','Agents.cs','Models.cs','ReviewUI.cs','OperationUI.cs','Preferences.cs','Schedule.cs','Filters.cs','Shell.cs','Remote.cs','FolderPicker.cs','UI.cs')
 if ($QA){ $flags+='/define:QA';$src+='UiTests.cs' }
 function Invoke-Compiler([string[]]$Inputs){
     & "$fx\csc.exe" @flags @Inputs
@@ -65,7 +65,7 @@ $body=$stream.ToArray()
 $sig=$rsa.SignData($body,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
 $stream.Dispose()
 [IO.File]::WriteAllBytes("$out\Updates\DiskTidy.dtu",[byte[]]($sig+$body))
-Invoke-Compiler @('/target:winexe',"/out:$out\DiskTidy.exe","/win32icon:$icon","/resource:$build\public.xml,public.xml","$build\Version.cs",'SystemEntry.cs','Loader.cs')
+Invoke-Compiler @('/target:winexe',"/out:$out\DiskTidy.exe","/win32icon:$icon","/resource:$build\public.xml,public.xml","$build\Version.cs",'UserPaths.cs','SystemEntry.cs','Loader.cs')
 function Invoke-Health([string]$Folder){
     $p=Start-Process -FilePath "$Folder\DiskTidy.exe" -ArgumentList @('--health',"$v.0") -WindowStyle Hidden -WorkingDirectory $Folder -Wait -PassThru
     if($p.ExitCode -ne 0){throw "启动自检失败 $($p.ExitCode)"}
@@ -84,7 +84,7 @@ if(!$QA){
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,"$out\$item",$item) | Out-Null
         }
     } finally {$zip.Dispose()}
-    Invoke-Compiler @('/target:winexe',"/out:$dist\DiskTidy-$v-Setup.exe","/win32icon:$icon","/resource:$out\DiskTidy.exe,launcher","/resource:$out\Updates\DiskTidy.dtu,app","$build\Version.cs",'SystemEntry.cs','Setup.cs')
+    Invoke-Compiler @('/target:winexe',"/out:$dist\DiskTidy-$v-Setup.exe","/win32icon:$icon","/resource:$out\DiskTidy.exe,launcher","/resource:$out\Updates\DiskTidy.dtu,app","$build\Version.cs",'UserPaths.cs','SystemEntry.cs','Setup.cs')
     $patch=Get-Item -LiteralPath "$dist\DiskTidy-$v.dtu"
     $identity=[ordered]@{product='DiskTidy.Windows.x64';version=$v;asset=$patch.Name;bytes=$patch.Length;sha256=(Get-FileHash -LiteralPath $patch.FullName).Hash.ToLowerInvariant()}
     if ($SourceCommit -or $SourceSha256) {

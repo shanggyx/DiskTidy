@@ -20,12 +20,10 @@ public static class Storage {
     public static bool Managed;
     public static bool Same(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
     static string Physical(string path){
-        if(Store.Under(path,@"F:\UserData") && Directory.Exists(@"F:\UserData") &&
-            (File.GetAttributes(@"F:\UserData")&FileAttributes.ReparsePoint)!=0)return Advice.Canonical(path);
-        return path;
+        return Advice.Canonical(path);
     }
     public static string ReadLocation(){
-        if(!Directory.Exists(Base))throw new IOException("原工作区不可用，请先接回 F 盘。");
+        if(!Directory.Exists(Base))throw new IOException("原工作区不可用，请先接回 数据盘。");
         if(!File.Exists(Location))return Default;
         var saved=Store.Read<DataLocation>(Location);
         string path=Store.Local(saved.Path);
@@ -41,8 +39,8 @@ public static class Storage {
         if(Managed && !Same(ReadLocation(),Store.Data))throw new IOException("配置目录已由另一窗口切换，请重新打开拾空。");
     }
     static void ValidateLocation(string path){
-        if(path.Length<4 || path.Length>205 || path.StartsWith("C:",StringComparison.OrdinalIgnoreCase))
-            throw new IOException("请选择 C 盘以外的本机专用子目录，路径长度不超过 205 个字符。");
+        if(path.Length<4 || path.Length>205)
+            throw new IOException("请选择本机专用子目录，路径长度不超过 205 个字符。");
         string target=Physical(path);
         foreach(string dir in new[]{"Build","Backups","Releases","Tools","QA","AI"})
             if(Store.Under(target,Physical(Path.Combine(Base,dir))))throw new IOException("不能选取应用的构建、备份或临时目录。");
@@ -151,7 +149,7 @@ public static class Storage {
                     try{Directory.Delete(stage,false);}catch{}
                 }
             }
-            string msg="配置与报告已迁移到 "+plan.To+(retained==0?"。原文件备份在 F 盘。":"。有 "+retained+" 个原文件保留在旧位置。");
+            string msg="配置与报告已迁移到 "+plan.To+(retained==0?"。原文件备份在 数据盘。":"。有 "+retained+" 个原文件保留在旧位置。");
             Store.Note("切换数据目录",msg);
             return msg;
         }

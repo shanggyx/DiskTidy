@@ -622,7 +622,7 @@
         <Border Style="{StaticResource rule}"/>
         <TextBlock Text="GitHub 增量更新" Style="{StaticResource subhead}"/>
         <TextBlock Name="UpdateFolder" Style="{StaticResource detail}"/>
-        <TextBlock Text="安装前校验版本、签名和包完整性。配置与报告保留，旧版备份到 F 盘。" Style="{StaticResource detail}"/>
+        <TextBlock Text="安装前校验版本、签名和包完整性。配置与报告保留，旧版备份到原数据目录。" Style="{StaticResource detail}"/>
         <TextBlock Name="AboutCheck" Foreground="#007968" Margin="0,13,0,0" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>

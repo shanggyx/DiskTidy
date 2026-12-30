@@ -187,7 +187,7 @@ public partial class View {
             if(revision!=navigationRevision||page!=4||tab!=4||target!=Box("DataPath").Text||approved!=null){
                 Tell("目录或页面已变化，本次未迁移。");return;
             }
-            string details="从   "+plan.From+"\n到   "+plan.To+"\n\n共 "+plan.Names.Length+" 个文件，"+Store.Size(plan.Bytes)+"。校验通过后切换目录，原文件会备份到 F 盘。";
+            string details="从   "+plan.From+"\n到   "+plan.To+"\n\n共 "+plan.Names.Length+" 个文件，"+Store.Size(plan.Bytes)+"。校验通过后切换目录，原文件会备份到 数据盘。";
             Ask("确认迁移配置与报告？",details,"确认迁移",()=>{
                 if(Blocked("迁移配置与报告",true))return;
                 Work("迁移数据",(token,send)=>Storage.Transfer(plan,send),false,()=>{

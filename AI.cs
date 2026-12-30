@@ -19,7 +19,7 @@ public sealed class AiPreferences {
     public static AiPreferences Read(){
         var a=Store.Read<AiPreferences>(Store.FileOf("ai.json"));
         if(a.Profiles==null || a.Profiles.Length!=6 || a.Profiles.Any(x=>x==null) || a.Current<0 || a.Current>=6)
-            throw new IOException("AI 设置不完整，请检查 F 盘配置。");
+            throw new IOException("AI 设置不完整，请检查 数据盘配置。");
         return a;
     }
     public void Save(){Store.Space(0);Store.Write(Store.FileOf("ai.json"),this);}

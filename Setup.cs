@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 class Setup {
-    const string Root=SystemEntry.Home;
+    static string Root {get{return SystemEntry.Home;}}
     static string Version {get{return Assembly.GetExecutingAssembly().GetName().Version.ToString(3);}}
     static void Put(string resource,string path){
         using(var data=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
@@ -20,12 +20,12 @@ class Setup {
         }
     }
     static void Install(bool test){
-        if(!new DriveInfo("F").IsReady || new DriveInfo("F").AvailableFreeSpace<1073741824L)
-            throw new IOException("请检查 F 盘是否可用且至少有 1 GB 剩余空间。");
+        if(!new DriveInfo(Path.GetPathRoot(Root)).IsReady || new DriveInfo(Path.GetPathRoot(Root)).AvailableFreeSpace<1073741824L)
+            throw new IOException("请检查 数据盘是否可用且至少有 1 GB 剩余空间。");
         if(!test && new DriveInfo(SystemEntry.Folder.Substring(0,3)).AvailableFreeSpace<67108864)
             throw new IOException("安装盘空间不足。");
         if(!Directory.Exists(Root)){
-            if(!Directory.Exists(@"F:\"))throw new IOException("找不到原数据位置。请检查 F 盘上的 DiskTidy 工作区。");
+            if(!Directory.Exists(Path.GetPathRoot(Root)))throw new IOException("找不到原数据位置。请检查 数据盘上的 DiskTidy 工作区。");
             Directory.CreateDirectory(Root);
         }
         string folder=test?Path.Combine(Root,"QA","setup-"+Guid.NewGuid().ToString("N")):SystemEntry.Folder;
